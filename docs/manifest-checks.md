@@ -62,7 +62,8 @@ tar.gz 값을 쓴다. Kubernetes 스키마 버전은 클러스터 k3s 버전을 
 Settings → Rules → Rulesets → `main` ruleset
 
 1. Restrict deletions, Block force pushes
-2. Require a pull request before merging: 승인 1명, 대화 해결 필수, squash 머지
+2. Require a pull request before merging: 승인 1명, 대화 해결 필수, Allowed merge methods는 Merge만
+   (브랜치에서 나눈 커밋을 `main`에 그대로 남긴다. 롤백은 PR 화면의 Revert 버튼으로 머지 커밋을 되돌린다)
 3. Require status checks to pass 켜기 → Add checks에서 `manifest-checks` 추가
    (PR에서 워크플로가 한 번 돌아야 목록에 나온다). 봇의 배포 PR도 이 검사를 거친다.
 4. Bypass list는 비워 둔다. 봇도 `main`에 직접 쓰지 않는다.
