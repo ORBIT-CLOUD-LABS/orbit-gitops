@@ -19,9 +19,12 @@ configMapGenerator:
       annotations:
         argocd.argoproj.io/compare-options: IgnoreExtraneous
     literals:
-      # Origin S3. 엔드포인트(ORIGIN_ENDPOINT)는 비워 AWS 기본 주소로 간다 (S3 인터페이스 엔드포인트의 사설 DNS가 받음)
+      # Origin S3. 엔드포인트(ORIGIN_ENDPOINT, S3 인터페이스 엔드포인트 주소)는 Vault에서 읽는다 (external-secret.yaml)
       - ORIGIN_REGION=ap-northeast-2
-      - ORIGIN_BUCKET=orbit-firmware-origin-backup
+      - ORIGIN_BUCKET=orbit-firmware-origin-prod
+      # 펌웨어 서명 공개 키 v1. Vault transit/keys/firmware-signing의 keys.1.public_key (raw 32바이트 base64). 비밀값이 아님
+      # 키를 회전하면 새 버전을 ORBIT_SIGNING_PUBLICKEYS_V2처럼 추가하고, 이전 버전은 그 버전으로 서명한 펌웨어가 남아 있는 동안 둔다
+      - ORBIT_SIGNING_PUBLICKEYS_V1=PKJ/4sWuP+zA7KvldckCnLsBR6H3OkCvY+BtZJdguTU=
       # Pod당 DB 연결 수. Main·Sub가 RDS(db.t3.micro) 하나를 같이 쓰므로 두 클러스터 최대 Pod 수 × 5가 연결 상한 안에 들어야 한다
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
       # 종료 신호를 받으면 처리 중인 요청을 30초까지 마친다. terminationGracePeriodSeconds(40초)보다 짧게 둔다
