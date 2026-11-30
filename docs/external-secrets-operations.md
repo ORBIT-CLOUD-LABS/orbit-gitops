@@ -15,7 +15,7 @@
    CA여야 하고, `eso` 역할의 SA·namespace·audience가 선언과 같아야 한다.
 3. 권한 있는 운영자가 Vault `secret/orbit/k3s/fluent-bit`의 `password` 존재를
    확인한다. 값을 출력하거나 Git·Issue·PR·채팅·로그에 복사하지 않는다.
-4. 검토된 PR을 `develop`에 머지하면 root가 자식 Application 3개를 생성한다.
+4. 검토된 PR을 `main`에 머지하면 각 클러스터 root가 `clusters/<클러스터>/apps`의 자식 Application을 생성한다.
    push만으로는 root가 작업 브랜치를 읽지 않는다.
 5. ESO rollout → Store `Ready=True` → ExternalSecret `Ready=True`/`SecretSynced` →
    생성 Secret의 namespace·이름·필수 키를 [확인 명령](external-secrets.md#로컬-검증과-운영-확인)으로 확인한다.
@@ -28,7 +28,7 @@ CRD가 실제 클러스터에 준비된 뒤, 저장소 루트의 현재 선언�
 `kubectl`이 대상 클러스터를 가리키는 환경에서 실행하며 일반 Secret 값은 포함하지 않는다.
 
 ```bash
-kubectl kustomize addons/external-secrets | kubectl apply --dry-run=server -f -
+kubectl kustomize addons/external-secrets/<클러스터> | kubectl apply --dry-run=server -f -
 kubectl kustomize addons/fluent-bit/secrets | kubectl apply --dry-run=server -f -
 ```
 
@@ -36,7 +36,7 @@ kubectl kustomize addons/fluent-bit/secrets | kubectl apply --dry-run=server -f 
 
 | 증상 | 확인할 대상 |
 | --- | --- |
-| Argo CD `ComparisonError` | 저장소 URL·develop 경로·chart 버전·렌더링 오류 |
+| Argo CD `ComparisonError` | 저장소 URL·`main` 경로·chart 버전·렌더링 오류 |
 | `resource ... is not permitted` | infrastructure AppProject의 namespace·리소스 허용 범위 |
 | CRD 없음 / webhook 접속 실패 | ESO Application Sync, CRD Established, webhook rollout과 Service endpoints |
 | Store `Ready=False`, TLS 오류 | 공개 CA, Vault 서버 인증서 SAN·유효 기간, 워커→Vault 연결 |

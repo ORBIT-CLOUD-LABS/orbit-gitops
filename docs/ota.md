@@ -62,10 +62,10 @@ ExternalSecret `orbit-server-secret`이 아래 키를 읽는다. 키가 하나�
 ## 배포 전 필요한 것
 
 1. orbit-infrastructure: 두 OTA 클러스터에 namespace `ota`, AppProject `orbit-k3s-workloads`
-2. ESO와 ClusterSecretStore가 새 클러스터에 있고, Store의 namespace 조건에 `ota`가 들어 있음
+2. ESO와 ClusterSecretStore가 새 클러스터에 있고, Store의 namespace 조건에 `ota`가 들어 있음 (`clusters/ota-*/apps`, `addons/external-secrets/ota-*`)
 3. Vault에 위 표의 키
 4. `ota/base/kustomization.yaml`의 이미지 항목. orbit-server 첫 릴리스의 버전과 digest로 넣고, 그 뒤로는 릴리스가 고친다
-5. 서명 공개 키(`orbit.signing.public-keys`). 없으면 서버가 뜨지 않으므로 develop에 머지하기 전에 넣는다
+5. 서명 공개 키(`orbit.signing.public-keys`). 없으면 서버가 뜨지 않으므로 이미지 항목과 함께 넣는다
 
 ## 확인
 

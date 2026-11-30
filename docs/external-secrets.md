@@ -5,9 +5,25 @@
 접근 거부·정상 복원 및 시험 리소스 정리를 확인했다. 아래 적용 기록에서 실제 수행한
 검증과 남은 검증을 구분한다.
 
+## 클러스터별 구성
+
+재설계 뒤에는 클러스터마다 Argo CD가 있고, root(`orbit-k3s-root`)가 `main`의
+`clusters/<클러스터 이름>/apps`를 읽는다. 지금은 OTA 클러스터 2개(`ota-main`, `ota-sub`)에 ESO를 둔다.
+
+| 선언 | 경로 | 클러스터마다 다른 값 |
+| --- | --- | --- |
+| ESO 설치 Application | `clusters/common/external-secrets/` (모든 클러스터 같음) | 없음 |
+| Vault 연결 Application | `clusters/<클러스터>/apps/external-secrets-vault.yaml` | 읽는 경로 `addons/external-secrets/<클러스터>` |
+| Vault 연결 선언 | `addons/external-secrets/base/` + `addons/external-secrets/<클러스터>/` | Vault 로그인 경로 `kubernetes-<클러스터>`, Store 사용 namespace |
+
+- Vault 로그인 경로는 클러스터마다 하나다(orbit-infrastructure `hvault_k8s_clusters`). 경로가 다르면 Store가 `Ready=False`다.
+- OTA 클러스터의 Store 사용 namespace는 `ota`뿐이다. Fluent Bit(`fluent-bit`)은 새 클러스터에 아직 배포하지 않으므로 넣지 않았다. 배포할 때 그 클러스터 overlay에 추가한다.
+- CDN 클러스터는 Edge 배포를 정한 뒤 같은 방식으로 `clusters/cdn-*/apps`와 overlay를 추가한다.
+- 아래 절부터는 재설계 전 단일 클러스터(`clusters/orbit-k3s`, 지금은 삭제) 기준의 설치·적용 기록이다.
+
 ## 설치 선언
 
-- Application: `clusters/orbit-k3s/apps/external-secrets.yaml`
+- Application: `clusters/common/external-secrets/external-secrets.yaml`
 - 프로젝트: `orbit-k3s-addons`
 - chart: `external-secrets` **2.14.0**, appVersion **v2.14.0**
 - chart 저장소: `https://charts.external-secrets.io` (공식 index로 리다이렉트)
@@ -48,13 +64,13 @@ Application의 `spec.source.helm.valuesObject`를 values 파일로 추출해 Hel
 
 ```bash
 # 저장소 루트. Ruby YAML로 Application에 실제 작성한 values를 추출한다.
-ruby -ryaml -e 'app = YAML.load_file("clusters/orbit-k3s/apps/external-secrets.yaml"); puts app.fetch("spec").fetch("source").fetch("helm").fetch("valuesObject").to_yaml' > /tmp/orbit-eso-values.yaml
+ruby -ryaml -e 'app = YAML.load_file("clusters/common/external-secrets/external-secrets.yaml"); puts app.fetch("spec").fetch("source").fetch("helm").fetch("valuesObject").to_yaml' > /tmp/orbit-eso-values.yaml
 curl --fail --location --output /tmp/orbit-external-secrets-2.14.0.tgz \
   https://github.com/external-secrets/external-secrets/releases/download/helm-chart-2.14.0/external-secrets-2.14.0.tgz
 helm template external-secrets /tmp/orbit-external-secrets-2.14.0.tgz \
   --namespace external-secrets --kube-version 1.35.9 --include-crds \
   -f /tmp/orbit-eso-values.yaml
-kubectl kustomize clusters/orbit-k3s/apps
+kubectl kustomize clusters/ota-main/apps
 ```
 
 - `helm template`, `helm lint`, `kubectl kustomize`, `git diff --check` 통과.
@@ -74,8 +90,8 @@ kubectl kustomize clusters/orbit-k3s/apps
 
 ## Vault 연결 선언
 
-`orbit-k3s-external-secrets-vault` Application이 `develop`의
-`addons/external-secrets/`를 Kustomize로 읽는다. 프로젝트는 `orbit-k3s-addons`,
+클러스터마다 `external-secrets-vault` Application이 `main`의
+`addons/external-secrets/<클러스터>/`를 Kustomize로 읽는다. 프로젝트는 `orbit-k3s-addons`,
 대상 namespace는 `external-secrets`다. ESO 설치 Application과 별도로 관리한다.
 
 | 리소스 | 이름 | 역할 |
@@ -85,10 +101,10 @@ kubectl kustomize clusters/orbit-k3s/apps
 | ClusterSecretStore | `orbit-vault` | Vault 연결·Kubernetes 인증·사용 namespace 제한 |
 
 - Vault: `https://vault.orbit-labs.space:8200` (vault VM `10.10.0.1`), KV `path: secret`, `version: v2`.
-- 인증: `mountPath: kubernetes`, 역할 `eso`, SA `external-secrets/external-secrets`,
+- 인증: `mountPath: kubernetes-<클러스터>`, 역할 `eso`, SA `external-secrets/external-secrets`,
   audience `https://kubernetes.default.svc.cluster.local`.
-- `conditions.namespaces`는 `fluent-bit`만 허용한다. 다른 앱을 추가할 때는 해당
-  namespace를 검토 후 명시적으로 추가한다. ESO가 실행되는 `external-secrets`
+- `conditions.namespaces`는 클러스터 overlay에서 정한다. OTA 클러스터는 `ota`만 허용한다.
+  다른 앱을 추가할 때는 해당 namespace를 검토 후 그 클러스터 overlay에 명시적으로 추가한다. ESO가 실행되는 `external-secrets`
   namespace를 Store 사용 대상으로 추가할 필요는 없다.
 - Vault 정책의 실제 읽기 범위는 `secret/orbit/k3s/*`다. Store의 namespace 제한은
   이 Vault 정책을 대체하지 않으며, 허용된 namespace별 Vault 경로 격리를 제공하지 않는다.
