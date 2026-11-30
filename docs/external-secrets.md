@@ -31,8 +31,8 @@
 - namespace / controller SA: `external-secrets/external-secrets`
 - controller, webhook, cert-controller의 이미지는 동일한 OCI index digest로 고정:
   `sha256:10608eb53e636e744903d5f3657a4d9c44e28d9d9c181b73e07bc7dd2e6884dc`
-- 세 Deployment는 control-plane 라벨이 없는 노드에만 배치한다.
-  워커 역할 라벨이나 control-plane toleration은 사용하지 않는다.
+- 노드 배치 조건(affinity, toleration)은 두지 않는다.
+  클러스터마다 server 3대가 모두 control-plane 라벨을 가지며 taint 없이 일반 파드를 받는다.
 - Sync 정책: [sync-policy.md](sync-policy.md)
 - 배포·장애 확인·업그레이드·CA 교체·롤백·복구·삭제·시험:
   [external-secrets-operations.md](external-secrets-operations.md)
@@ -80,7 +80,7 @@ kubectl kustomize clusters/ota-main/apps
 - controller ClusterRole에 `serviceaccounts/token`의 `create` 권한이 있고,
   controller Deployment의 SA 이름은 `external-secrets`다.
   Vault TokenReview용 `system:auth-delegator` binding은 아래 Vault 연결 선언에서 관리한다.
-- 세 Deployment 모두 고정 digest와 control-plane 제외 affinity를 사용한다.
+- 세 Deployment 모두 고정 digest를 사용한다.
 - chart는 webhook 인증서를 담을 빈 Secret 1개를 렌더링한다.
   이 Secret은 cert-controller가 채우는 내부 TLS용이며 Vault 앱 비밀값이 아니다.
   Git에는 렌더링 결과나 인증서 개인키를 저장하지 않는다.

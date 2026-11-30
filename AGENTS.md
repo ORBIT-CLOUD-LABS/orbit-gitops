@@ -31,11 +31,14 @@ Phase2 k3s 클러스터의 배포 선언(Argo CD가 읽는 원본)을 작성·�
 
 ### k3s 클러스터
 
-- control plane `polaris`에는 `node-role.kubernetes.io/control-plane=true:NoSchedule` taint가 있다.
-  워커(`sol`, `terra`, `luna`)에는 역할 라벨이 없으므로 `node-role.kubernetes.io/worker`로 노드를 선택하지 않는다.
-- `polaris`는 arm64, 워커는 amd64다. 모든 노드에 뜨는 DaemonSet은 multi-arch 이미지와 control plane toleration이 필요하다.
-- k3s 기본 애드온(metrics-server, CoreDNS, Traefik, ServiceLB, local-path-provisioner)이 실행 중이다. 같은 것을 따로 배포하지 않는다.
-- 내부망은 `10.0.0.0/24`다. Phase1 대역 `192.168.100.x`를 쓰지 않는다.
+- 클러스터는 4개(`ota-main`, `ota-sub`, `cdn-main`, `cdn-sub`)이고, 클러스터마다 server 3대(내장 etcd)만 있다. 워커(agent)는 없다.
+- 모든 노드가 `node-role.kubernetes.io/control-plane` 라벨을 가지며 taint는 없다.
+  control-plane 라벨로 노드를 제외하거나 worker 역할 라벨로 노드를 고르면 파드가 배치되지 않는다.
+- 모든 노드는 amd64다.
+- Argo CD는 클러스터마다 있고 `clusters/<클러스터 이름>/apps`를 읽는다.
+- k3s 기본 애드온(metrics-server, CoreDNS, Traefik, local-path-provisioner)이 실행 중이다. 같은 것을 따로 배포하지 않는다.
+  servicelb는 꺼져 있고, 입구는 클러스터 VIP의 Traefik NodePort다.
+- 클러스터 구역은 `10.10.41.0/24`(ota-main), `10.10.42.0/24`(ota-sub), `10.10.51.0/24`(cdn-main), `10.10.52.0/24`(cdn-sub)다.
 
 ## 검증
 
