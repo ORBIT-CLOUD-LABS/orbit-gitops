@@ -29,7 +29,8 @@ Ingress는 Host `ota.orbit-labs.space`의 `/api`만 받는다. `/actuator`(healt
 | DB 연결 | Pod당 5 | 두 클러스터 최대 8대 × 5 = 40, rolling update 중 최대 45. db.t3.micro 연결 상한 안 |
 | probe | startup 최대 2분, liveness, readiness(DB 포함) | 서버의 health group 설정과 맞춤 |
 | 종료 | preStop 5초, graceful 30초, grace period 40초 | |
-| S3 | `orbit-firmware-origin-backup`, `ap-northeast-2`, 엔드포인트 비움 | S3 인터페이스 엔드포인트의 사설 DNS가 기본 주소를 받는다 |
+| S3 | `orbit-firmware-origin-prod`, `ap-northeast-2`, 엔드포인트는 Vault `ORIGIN_ENDPOINT` | S3 인터페이스 엔드포인트 주소. AWS 계정마다 달라 Vault에 둔다 |
+| 펌웨어 서명 공개 키 | `ORBIT_SIGNING_PUBLICKEYS_V1` (ConfigMap) | Vault `transit/keys/firmware-signing`의 v1 공개 키. 비밀값이 아니다. 없거나 틀리면 서버가 뜨지 않는다 |
 | CDN Edge | 서울·대전·부산 3개, 기본 서울, `https://cdn.orbit-labs.space/<seoul|daejeon|busan>` | `ota/base/cdn-edges.yaml`. 파일로 넣는다(`SPRING_CONFIG_IMPORT`) |
 
 Edge 주소는 이름 하나(`cdn.orbit-labs.space`)에 Edge마다 경로를 나눈다. rp-core·rp-cdn이 이 이름 하나만 받기 때문이다.
@@ -45,15 +46,18 @@ ExternalSecret `orbit-server-secret`이 아래 키를 읽는다. 키가 하나�
 
 | Vault 경로 | 키 | 환경 변수 |
 | --- | --- | --- |
-| `secret/orbit/k3s/orbit-server` | `db-url` | `DB_URL` (Terraform 출력 `orbit_server_db_url`, `sslMode=REQUIRED`) |
-| | `db-username` | `DB_USERNAME` |
-| | `db-password` | `DB_PASSWORD` |
-| | `origin-access-key` | `ORIGIN_ACCESS_KEY` (Origin 쓰기 IAM 사용자) |
-| | `origin-secret-key` | `ORIGIN_SECRET_KEY` |
-| | `enrollment-key` | `ENROLLMENT_KEY` |
-| | `admin-token` | `ADMIN_TOKEN` |
-| `secret/orbit/k3s/cdn-url-signing` | `key-id` | `CDN_URL_SIGNING_KEY_ID` |
-| | `secret` | `CDN_URL_SIGNING_SECRET` |
+| `secret/orbit/k3s/orbit-server` | `DB_URL` | `DB_URL` (Terraform 출력 `orbit_server_db_url`, `sslMode=REQUIRED`) |
+| | `DB_USERNAME` | `DB_USERNAME` |
+| | `DB_PASSWORD` | `DB_PASSWORD` |
+| | `ORIGIN_ACCESS_KEY` | `ORIGIN_ACCESS_KEY` (Origin 쓰기 IAM 사용자) |
+| | `ORIGIN_SECRET_KEY` | `ORIGIN_SECRET_KEY` |
+| | `ORIGIN_ENDPOINT` | `ORIGIN_ENDPOINT` (S3 인터페이스 엔드포인트 주소) |
+| | `ENROLLMENT_KEY` | `ENROLLMENT_KEY` |
+| | `ADMIN_TOKEN` | `ADMIN_TOKEN` |
+| `secret/orbit/k3s/cdn-url-signing` | `CDN_URL_SIGNING_KEY_ID` | `CDN_URL_SIGNING_KEY_ID` |
+| | `CDN_URL_SIGNING_SECRET` | `CDN_URL_SIGNING_SECRET` |
+
+Vault 키 이름은 환경 변수 이름과 같은 대문자로 둔다.
 
 - `DB_URL`에는 RDS 엔드포인트가 들어 있어 공개 저장소인 이 저장소에 두지 않는다.
 - URL 서명 값은 CDN Edge가 같은 값을 써야 하므로 두 앱이 같이 읽는 경로에 둔다. kid도 값과 함께 바뀌어야 하므로 같은 곳에 둔다.
