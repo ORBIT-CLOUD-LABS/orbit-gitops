@@ -1,0 +1,43 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-state-metrics
+  namespace: argocd
+spec:
+  project: orbit-k3s-addons
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-state-metrics
+    targetRevision: "9.1.0"
+    helm:
+      releaseName: kube-state-metrics
+      valuesObject:
+        # chart는 registry/repository:tag@sha로 조합한다. sha에 sha256: 접두어까지 넣는다
+        image:
+          tag: v2.20.0
+          sha: sha256:42cfe3723a5f058171c627537fb57a3ea0f26e4380fa18555a95cb1a1b4cfc5b
+        # 클러스터 안 Prometheus agent만 읽는다 (Service ClusterIP, chart 기본값)
+        service:
+          type: ClusterIP
+        # 재설계 서비스 배치 계획의 권장값(0.2 CPU / 256Mi). 저장소 규칙대로 requests·limits를 모두 둔다
+        resources:
+          requests:
+            cpu: 200m
+            memory: 256Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      enabled: true
+      prune: false
+      selfHeal: false
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

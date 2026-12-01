@@ -18,7 +18,7 @@
 
 - Vault 로그인 경로는 클러스터마다 하나다(orbit-infrastructure `hvault_k8s_clusters`). 경로가 다르면 Store가 `Ready=False`다.
 - OTA 클러스터의 Store 사용 namespace는 `ota`뿐이다. Fluent Bit(`fluent-bit`)은 새 클러스터에 아직 배포하지 않으므로 넣지 않았다. 배포할 때 그 클러스터 overlay에 추가한다.
-- CDN 클러스터는 Edge 배포를 정한 뒤 같은 방식으로 `clusters/cdn-*/apps`와 overlay를 추가한다.
+- CDN 클러스터의 `clusters/cdn-*/apps`는 지표 수집([monitoring.md](monitoring.md))으로 먼저 생겼다. ESO는 Edge 배포를 정한 뒤 같은 방식으로 그 apps와 overlay에 추가한다.
 - 아래 절부터는 재설계 전 단일 클러스터(`clusters/orbit-k3s`, 지금은 삭제) 기준의 설치·적용 기록이다.
 
 ## 설치 선언

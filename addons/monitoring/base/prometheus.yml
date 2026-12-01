@@ -1,0 +1,66 @@
+# 클러스터 안 지표 수집 agent. 저장하지 않고 metric VM의 Prometheus로 보낸다 (docs/monitoring.md)
+global:
+  # 부하 시험 때는 5s로 바꾸고 끝나면 되돌린다 (docs/monitoring.md "부하 시험")
+  scrape_interval: 30s
+  external_labels:
+    cluster: ${CLUSTER}
+
+scrape_configs:
+  # 파드·Deployment·HPA 상태 (clusters/common/monitoring/kube-state-metrics.yaml)
+  - job_name: kube-state-metrics
+    static_configs:
+      - targets: ["kube-state-metrics.monitoring.svc:8080"]
+
+  # 파드별 CPU·메모리·네트워크. 노드마다 kubelet(10250)에 직접 붙는다. 권한은 nodes/metrics
+  # kubelet 인증서는 k3s server CA가 서명하므로 파드에 붙는 CA로 검증한다
+  - job_name: kubelet-cadvisor
+    scheme: https
+    metrics_path: /metrics/cadvisor
+    authorization:
+      credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+    tls_config:
+      ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+    kubernetes_sd_configs:
+      - role: node
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_node_name]
+        target_label: node
+    # cAdvisor는 지표 종류가 많아 대시보드에 쓰는 것만 보낸다 (metric 보관 30GB 상한)
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: container_cpu_usage_seconds_total|container_cpu_cfs_periods_total|container_cpu_cfs_throttled_periods_total|container_memory_working_set_bytes|container_network_receive_bytes_total|container_network_transmit_bytes_total
+        action: keep
+
+  # orbit-server 앱 지표 (요청 수·응답 시간, JVM, DB 커넥션 풀). /actuator는 Ingress로 내보내지 않아 클러스터 안에서만 읽힌다
+  - job_name: orbit-server
+    metrics_path: /actuator/prometheus
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: [ota]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app, __meta_kubernetes_pod_container_port_name]
+        regex: orbit-server;http
+        action: keep
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+
+  # 클러스터 입구 Traefik (k3s 기본 애드온). 라우트별 요청 수·상태 코드·응답 시간
+  - job_name: traefik
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: [kube-system]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name, __meta_kubernetes_pod_container_port_name]
+        regex: traefik;metrics
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+
+# metric VM(관측 구역, 10.10.30.2)의 Prometheus. 클러스터 VM에서 관측 구역으로는 방화벽 없이 바로 간다
+# 기본 형식(prometheus.WriteRequest)으로 보내므로 metric의 Prometheus 2.45가 받는다
+remote_write:
+  - url: http://10.10.30.2:9090/api/v1/write

@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-agent
+  namespace: argocd
+spec:
+  project: orbit-k3s-addons
+  source:
+    repoURL: https://github.com/ORBIT-CLOUD-LABS/orbit-gitops.git
+    targetRevision: main
+    path: addons/monitoring/cdn-sub
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      enabled: true
+      prune: false
+      selfHeal: false
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

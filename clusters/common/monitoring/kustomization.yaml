@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# 모든 클러스터가 같은 버전으로 설치하는 지표 구성요소. 클러스터 apps에서 이 폴더를 resources로 읽는다
+# 수집 agent는 클러스터마다 cluster 라벨이 달라 clusters/<클러스터>/apps/monitoring-agent.yaml로 따로 둔다
+resources:
+  - kube-state-metrics.yaml
