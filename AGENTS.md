@@ -39,6 +39,7 @@ Phase2 k3s 클러스터의 배포 선언(Argo CD가 읽는 원본)을 작성·�
 - k3s 기본 애드온(metrics-server, CoreDNS, Traefik, local-path-provisioner)이 실행 중이다. 같은 것을 따로 배포하지 않는다.
   servicelb는 꺼져 있고, 입구는 클러스터 VIP의 Traefik NodePort다.
 - 클러스터 구역은 `10.10.41.0/24`(ota-main), `10.10.42.0/24`(ota-sub), `10.10.51.0/24`(cdn-main), `10.10.52.0/24`(cdn-sub)다.
+- 클러스터 지표는 namespace `monitoring`의 Prometheus agent가 모아 클러스터 밖 metric VM으로 보낸다(remote write). 클러스터 안에 지표를 저장하지 않고, 새 수집 대상은 `addons/monitoring/base/prometheus.yml`에 job으로 더한다 ([docs/monitoring.md](docs/monitoring.md)).
 
 ## 검증
 

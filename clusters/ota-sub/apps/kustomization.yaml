@@ -4,5 +4,7 @@ kind: Kustomization
 # ota-sub 클러스터의 root Application(orbit-k3s-root)이 읽는 자식 Application 목록
 resources:
   - ../../common/external-secrets
+  - ../../common/monitoring
   - external-secrets-vault.yaml
+  - monitoring-agent.yaml
   - orbit-server.yaml
