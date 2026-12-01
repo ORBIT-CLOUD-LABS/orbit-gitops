@@ -29,11 +29,11 @@ metric 쪽 수신·방화벽·대시보드와 Argo CD 애드온 범위(namespace
 - metric에 못 보내는 동안은 agent가 `emptyDir`(최대 2Gi)에 쌓아 두었다가 다시 보낸다. 파드가 다시 만들어지면 쌓인 것은 사라진다.
 - metric은 Prometheus 2.45다. agent는 기본 형식(`prometheus.WriteRequest`)으로 보내므로 따로 맞출 것이 없다.
 
-## 부하 시험
+## 수집 간격
 
-평소 수집 간격은 30초다. 부하 시험 때는 `addons/monitoring/base/prometheus.yml`의 `scrape_interval`을 `5s`로 바꾸는 PR을 머지하고, 끝나면 `30s`로 되돌리는 PR을 머지한다.
+수집 간격은 5초다(`addons/monitoring/base/prometheus.yml`의 `scrape_interval`). metric이 직접 긁는 node-exporter 등도 5초다(orbit-infrastructure `docs/lgtm.md`).
+30초일 때보다 metric에 쌓이는 양이 6배라, 보관 상한 30GB에 약 15일치가 남는다.
 설정이 바뀌면 ConfigMap 이름이 바뀌어 agent 파드가 새 설정으로 다시 뜬다. 클러스터 4개가 함께 바뀐다.
-metric 쪽 node-exporter 등도 5초로 보려면 orbit-infrastructure `docs/lgtm.md`의 부하 시험 절차를 함께 따른다.
 
 ## 확인
 

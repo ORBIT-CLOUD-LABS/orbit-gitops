@@ -1,7 +1,7 @@
 # 클러스터 안 지표 수집 agent. 저장하지 않고 metric VM의 Prometheus로 보낸다 (docs/monitoring.md)
 global:
-  # 부하 시험 때는 5s로 바꾸고 끝나면 되돌린다 (docs/monitoring.md "부하 시험")
-  scrape_interval: 30s
+  # metric의 수집 간격(orbit-infrastructure lgtm_scrape_interval)과 맞춘다 (docs/monitoring.md "수집 간격")
+  scrape_interval: 5s
   external_labels:
     cluster: ${CLUSTER}
 
