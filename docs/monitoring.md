@@ -34,6 +34,7 @@ metric 쪽 수신·방화벽·대시보드와 Argo CD 애드온 범위(namespace
 수집 간격은 5초다(`addons/monitoring/base/prometheus.yml`의 `scrape_interval`). metric이 직접 긁는 node-exporter 등도 5초다(orbit-infrastructure `docs/lgtm.md`).
 30초일 때보다 metric에 쌓이는 양이 6배라, 보관 상한 30GB에 약 15일치가 남는다.
 설정이 바뀌면 ConfigMap 이름이 바뀌어 agent 파드가 새 설정으로 다시 뜬다. 클러스터 4개가 함께 바뀐다.
+지난 이름의 ConfigMap은 Prune이 꺼져 있어 남는다. `argocd.argoproj.io/compare-options: IgnoreExtraneous`를 붙여 두어 Application이 OutOfSync가 되지 않는다. 이 annotation이 없던 때 만든 `prometheus-agent-config-859c74g47k`(수집 간격 5초로 바꾸기 전 설정)는 클러스터마다 한 번 손으로 지웠다.
 
 ## 확인
 
