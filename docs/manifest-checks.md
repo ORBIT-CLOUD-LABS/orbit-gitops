@@ -58,6 +58,7 @@ tar.gz 값을 쓴다. Kubernetes 스키마 버전은 클러스터 k3s 버전을 
 
 - 팀원의 매니페스트 변경: `task/*` → `main` PR
 - orbit-server 릴리스: 릴리스 워크플로(GitHub App `orbit-cloud-gitops-bot`)가 `release/orbit-server-<버전>` → `main` 배포 PR을 연다
+- orbit-visualization 릴리스: 같은 App이 `release/orbit-visualization-<버전>` → `main` 배포 PR을 연다
 
 `main`에 ruleset 두 개를 둔다. 봇이 배포 PR을 머지할 때 승인 규칙만 우회하고, 검사는 우회하지 못하게 하려고 나눈다
 ([deploy-pr-merge.md](deploy-pr-merge.md)).

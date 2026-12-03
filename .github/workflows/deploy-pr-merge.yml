@@ -1,7 +1,7 @@
 name: Deploy PR merge
 
-# orbit-server 릴리스 봇이 연 배포 PR을 Manifest Checks 통과 뒤 봇이 머지한다.
-# 서버 배포의 사람 승인은 orbit-server develop → main PR 한 번이다. 사람이 연 PR이나 사람이 고친 배포 PR은 건드리지 않는다.
+# orbit-server·orbit-visualization 릴리스 봇이 연 배포 PR을 Manifest Checks 통과 뒤 봇이 머지한다.
+# 배포의 사람 승인은 각 앱 저장소 develop → main PR 한 번이다. 사람이 연 PR이나 사람이 고친 배포 PR은 건드리지 않는다.
 # 승인 규칙은 App이 PR 머지 때만 우회하고, manifest-checks 필수 검사는 우회하지 않는다 (docs/deploy-pr-merge.md).
 # workflow_run은 main에 있는 이 파일로 돌고 PR 코드를 체크아웃하지 않는다. GitHub API만 쓴다.
 on:
@@ -21,12 +21,13 @@ env:
 
 jobs:
   merge:
-    # 이 저장소 release/orbit-server-* 브랜치의 PR 검사가 성공했을 때만
+    # 이 저장소 release/orbit-server-*·release/orbit-visualization-* 브랜치의 PR 검사가 성공했을 때만
     if: >-
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      startsWith(github.event.workflow_run.head_branch, 'release/orbit-server-')
+      (startsWith(github.event.workflow_run.head_branch, 'release/orbit-server-') ||
+       startsWith(github.event.workflow_run.head_branch, 'release/orbit-visualization-'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
 

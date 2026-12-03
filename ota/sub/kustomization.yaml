@@ -15,3 +15,11 @@ patches:
       - op: replace
         path: /spec/minReplicas
         value: 1
+  # 캠페인 대시보드도 평소 요청이 없어 1대로 둔다
+  - target:
+      kind: Deployment
+      name: orbit-visualization
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
