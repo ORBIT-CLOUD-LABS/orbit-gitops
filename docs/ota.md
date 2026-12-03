@@ -1,13 +1,14 @@
 # OTA 서버 선언 (ota/)
 
-OTA Main(`ota-main`)과 OTA Sub(`ota-sub`) 클러스터에 orbit-server를 배포하는 선언이다.
+OTA Main(`ota-main`)과 OTA Sub(`ota-sub`) 클러스터에 orbit-server와 캠페인 대시보드(orbit-visualization)를 배포하는 선언이다.
 두 클러스터가 같은 `ota/base`를 쓰고, 다른 값만 overlay에 둔다.
 
 ```text
 ota/
 ├── base/   Deployment, Service, Ingress, ConfigMap, ExternalSecret, HPA (namespace ota)
+│           visualization-*.yaml: 캠페인 대시보드 Deployment, Service, Ingress
 ├── main/   ota-main. base + PDB
-└── sub/    ota-sub. base + HPA 최소 1대
+└── sub/    ota-sub. base + HPA 최소 1대, 대시보드 1대
 ```
 
 ## 요청 흐름
@@ -16,6 +17,9 @@ rp-core(TLS 종료) → rp-ota → 클러스터 입구 VIP의 Traefik HTTP 입�
 rp-ota는 Main이 응답하지 않을 때만 Sub로 넘긴다. 두 클러스터는 같은 RDS와 S3를 쓴다.
 
 Ingress는 Host `ota.orbit-labs.space`의 `/api`만 받는다. `/actuator`(health, prometheus)는 인증 없이 열려 있어 클러스터 밖으로 내보내지 않는다.
+
+캠페인 대시보드는 Host `campaign.orbit-labs.space`로 받는다(`visualization-ingress.yaml`). `/api`는 orbit-server로, 나머지는 Service `orbit-visualization:8080`(nginx 정적 파일)로 보낸다. 같은 이름이라 브라우저가 CORS 없이 API를 부른다.
+GitHub `orbit` 팀 로그인은 rp-core가 이 이름에만 건다(orbit-infrastructure `docs/reverse-proxy.md`). 차량이 쓰는 `ota` 이름에는 로그인이 없다.
 
 ## 값과 근거
 
@@ -29,6 +33,7 @@ Ingress는 Host `ota.orbit-labs.space`의 `/api`만 받는다. `/actuator`(healt
 | DB 연결 | Pod당 5 | 두 클러스터 최대 8대 × 5 = 40, rolling update 중 최대 45. db.t3.micro 연결 상한 안 |
 | probe | startup 최대 2분, liveness, readiness(DB 포함) | 서버의 health group 설정과 맞춤 |
 | 종료 | preStop 5초, graceful 30초, grace period 40초 | |
+| 캠페인 대시보드 | Main 2대, Sub 1대. CPU 10m~100m, 메모리 32~64Mi. root 아님(101), 루트 파일시스템 읽기 전용 | nginx 정적 파일이라 HPA를 두지 않는다 |
 | S3 | `orbit-firmware-origin-prod`, `ap-northeast-2`, 엔드포인트는 Vault `ORIGIN_ENDPOINT` | S3 인터페이스 엔드포인트 주소. AWS 계정마다 달라 Vault에 둔다 |
 | 펌웨어 서명 공개 키 | `ORBIT_SIGNING_PUBLICKEYS_V1` (ConfigMap) | Vault `transit/keys/firmware-signing`의 v1 공개 키. 비밀값이 아니다. 없거나 틀리면 서버가 뜨지 않는다 |
 | CDN Edge | 서울·대전·부산 3개, 기본 서울, `https://cdn.orbit-labs.space/<seoul|daejeon|busan>` | `ota/base/cdn-edges.yaml`. 파일로 넣는다(`SPRING_CONFIG_IMPORT`) |
@@ -68,7 +73,7 @@ Vault 키 이름은 환경 변수 이름과 같은 대문자로 둔다.
 1. orbit-infrastructure: 두 OTA 클러스터에 namespace `ota`, AppProject `orbit-k3s-workloads`
 2. ESO와 ClusterSecretStore가 새 클러스터에 있고, Store의 namespace 조건에 `ota`가 들어 있음 (`clusters/ota-*/apps`, `addons/external-secrets/ota-*`)
 3. Vault에 위 표의 키
-4. `ota/base/kustomization.yaml`의 이미지 항목. orbit-server 첫 릴리스의 버전과 digest로 넣고, 그 뒤로는 릴리스가 고친다
+4. `ota/base/kustomization.yaml`의 이미지 항목. orbit-server·orbit-visualization 첫 릴리스의 버전과 digest로 넣고, 그 뒤로는 각 릴리스가 고친다
 5. 서명 공개 키(`orbit.signing.public-keys`). 없으면 서버가 뜨지 않으므로 이미지 항목과 함께 넣는다
 
 ## 확인
