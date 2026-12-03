@@ -59,14 +59,24 @@ tar.gz 값을 쓴다. Kubernetes 스키마 버전은 클러스터 k3s 버전을 
 - 팀원의 매니페스트 변경: `task/*` → `main` PR
 - orbit-server 릴리스: 릴리스 워크플로(GitHub App `orbit-cloud-gitops-bot`)가 `release/orbit-server-<버전>` → `main` 배포 PR을 연다
 
-Settings → Rules → Rulesets → `main` ruleset
+`main`에 ruleset 두 개를 둔다. 봇이 배포 PR을 머지할 때 승인 규칙만 우회하고, 검사는 우회하지 못하게 하려고 나눈다
+([deploy-pr-merge.md](deploy-pr-merge.md)).
+
+Settings → Rules → Rulesets
+
+**1. 승인 규칙 ruleset** (대상 `main`)
 
 1. Restrict deletions, Block force pushes
 2. Require a pull request before merging: 승인 1명, 대화 해결 필수, Allowed merge methods는 Merge만
    (브랜치에서 나눈 커밋을 `main`에 그대로 남긴다. 롤백은 PR 화면의 Revert 버튼으로 머지 커밋을 되돌린다)
-3. Require status checks to pass 켜기 → Add checks에서 `manifest-checks` 추가
+3. Bypass list: `orbit-cloud-gitops-bot`, 모드는 **For pull requests only**.
+   봇은 PR을 머지할 때만 승인을 건너뛰고, `main`에 직접 push하지는 못한다.
+
+**2. 검사 ruleset** (대상 `main`)
+
+1. Require status checks to pass 켜기 → Add checks에서 `manifest-checks` 추가
    (PR에서 워크플로가 한 번 돌아야 목록에 나온다). 봇의 배포 PR도 이 검사를 거친다.
-4. Bypass list는 비워 둔다. 봇도 `main`에 직접 쓰지 않는다.
+2. Bypass list는 비워 둔다. 봇도 검사를 건너뛰지 못한다.
 
 ## 설정 뒤 확인
 
