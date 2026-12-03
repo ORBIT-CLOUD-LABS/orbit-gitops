@@ -1,0 +1,76 @@
+name: Deploy PR merge
+
+# orbit-server 릴리스 봇이 연 배포 PR을 Manifest Checks 통과 뒤 봇이 머지한다.
+# 서버 배포의 사람 승인은 orbit-server develop → main PR 한 번이다. 사람이 연 PR이나 사람이 고친 배포 PR은 건드리지 않는다.
+# 승인 규칙은 App이 PR 머지 때만 우회하고, manifest-checks 필수 검사는 우회하지 않는다 (docs/deploy-pr-merge.md).
+# workflow_run은 main에 있는 이 파일로 돌고 PR 코드를 체크아웃하지 않는다. GitHub API만 쓴다.
+on:
+  workflow_run:
+    workflows: [ Manifest Checks ]
+    types: [ completed ]
+
+permissions: {}
+
+concurrency:
+  group: deploy-pr-merge-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+env:
+  BOT: orbit-cloud-gitops-bot
+  TARGET: ota/base/kustomization.yaml
+
+jobs:
+  merge:
+    # 이 저장소 release/orbit-server-* 브랜치의 PR 검사가 성공했을 때만
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'release/orbit-server-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Create App token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+        id: app-token
+        with:
+          client-id: ${{ vars.GITOPS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+          owner: ORBIT-CLOUD-LABS
+          repositories: orbit-gitops
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Merge deploy pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          CHECKED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          test "$APP_SLUG" = "$BOT" || { echo "::error::예상하지 않은 App: $APP_SLUG"; exit 1; }
+          skip() { echo "::notice::$1 봇이 머지하지 않습니다. 사람 승인을 기다립니다."; echo "건너뜀: $1" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0]')"
+          [ -n "$pr" ] && [ "$pr" != null ] || skip "$BRANCH 의 열린 배포 PR이 없습니다."
+          number="$(jq -r '.number' <<<"$pr")"
+
+          # 검사한 커밋이 지금 PR 머리와 같아야 한다. 그 뒤 push가 있었으면 새 검사가 다시 이 워크플로를 부른다.
+          [ "$(jq -r '.head.sha' <<<"$pr")" = "$CHECKED_SHA" ] || skip "#$number 머리가 검사한 커밋과 다릅니다."
+          [ "$(jq -r '.user.login' <<<"$pr")" = "${BOT}[bot]" ] || skip "#$number 를 봇이 열지 않았습니다."
+
+          authors="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$number/commits" --jq '.[].author.login // "(없음)"' | sort -u)"
+          [ "$authors" = "${BOT}[bot]" ] || skip "#$number 에 봇이 아닌 커밋이 있습니다: $(tr '\n' ' ' <<<"$authors")"
+
+          files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$number/files")"
+          [ "$(jq -r '.[].filename' <<<"$files")" = "$TARGET" ] || skip "#$number 가 $TARGET 밖의 파일을 바꿉니다."
+          other="$(jq -r '.[0].patch // ""' <<<"$files" | grep -E '^[-+]' | grep -vE '^[-+][[:space:]]*(newTag|digest):' || true)"
+          [ -z "$other" ] || skip "#$number 가 이미지 newTag·digest 밖의 줄을 바꿉니다."
+
+          title="$(jq -r '.title' <<<"$pr")"
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$number/merge" \
+            -f merge_method=merge -f sha="$CHECKED_SHA" \
+            -f commit_title="$title (#$number)" -f commit_message="$(jq -r '.body // ""' <<<"$pr")" > /dev/null
+          echo "머지: #$number \`$title\` ($CHECKED_SHA)" >> "$GITHUB_STEP_SUMMARY"
