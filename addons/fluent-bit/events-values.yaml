@@ -1,0 +1,164 @@
+# Kubernetes 이벤트 수집 Fluent Bit (fluent/fluent-bit 0.58.4, release fluent-bit-events). 4개 클러스터가 같은 값을 쓴다
+# 이벤트는 클러스터 단위라 노드마다 두면 같은 이벤트가 3번 저장된다. Deployment 1개로 API 서버를 watch해 orbit-k8s로 보낸다.
+# CA ConfigMap·비밀번호 Secret·cluster ConfigMap은 Pod 로그 Application(fluent-bit)이 만든 것을 같이 쓴다
+# 필드는 orbit-infrastructure docs/efk.md (kubernetes.event.*, 내용은 message, namespace는 kubernetes.namespace_name)
+kind: Deployment
+replicaCount: 1
+# 바꿀 때 두 Pod가 함께 watch하지 않도록 먼저 내리고 새로 띄운다
+updateStrategy:
+  type: Recreate
+
+image:
+  repository: docker.io/fluent/fluent-bit
+  # Pod 로그 Fluent Bit(values.yaml)과 같은 이미지
+  tag: "5.1.5"
+  digest: sha256:25435e66b8da34975a615979e1297163f93690011d4d1900b6fa542e84ffb35f
+
+testFramework:
+  enabled: false
+
+# ClusterRole에 events get/list/watch를 더한다
+rbac:
+  create: true
+  eventsAccess: true
+
+# 이벤트는 Pod 로그보다 훨씬 적다. 상한은 추정값이라 배포 후 working set을 보고 조정한다
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
+
+nodeSelector:
+  kubernetes.io/os: linux
+
+env:
+  - name: ELASTICSEARCH_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: fluent-bit-elasticsearch
+        key: password
+  - name: CLUSTER_NAME
+    valueFrom:
+      configMapKeyRef:
+        name: fluent-bit-cluster
+        key: name
+
+# 읽기 위치 DB와 파일 버퍼는 emptyDir. Pod가 다시 만들어지면 최근 1시간(kube_retention_time) 이벤트를 다시 읽지만
+# 같은 이벤트는 같은 레코드라 Generate_ID가 같은 ID를 만들어 409로 끝나고 중복 저장되지 않는다
+extraVolumes:
+  - name: efk-ca
+    configMap:
+      name: fluent-bit-efk-ca
+  - name: buffer
+    emptyDir:
+      sizeLimit: 512Mi
+extraVolumeMounts:
+  - name: efk-ca
+    mountPath: /fluent-bit/tls
+    readOnly: true
+  - name: buffer
+    mountPath: /var/fluent-bit
+
+# classic 설정은 줄 맨 앞의 #만 주석으로 본다. 값 뒤에 설명을 붙이지 않는다
+config:
+  service: |
+    [SERVICE]
+        Daemon Off
+        Flush {{ .Values.flush }}
+        Log_Level {{ .Values.logLevel }}
+        Parsers_File /fluent-bit/etc/parsers.conf
+        Parsers_File /fluent-bit/etc/conf/custom_parsers.conf
+        HTTP_Server On
+        HTTP_Listen 0.0.0.0
+        HTTP_Port {{ .Values.metricsPort }}
+        Health_Check On
+        storage.path /var/fluent-bit/storage
+        storage.sync normal
+        storage.max_chunks_up 16
+        storage.backlog.mem_limit 8M
+
+  # 이벤트 객체 전체가 레코드가 되고, 시각은 lastTimestamp(없으면 firstTimestamp, creationTimestamp)
+  inputs: |
+    [INPUT]
+        Name kubernetes_events
+        Tag k8s.events
+        DB /var/fluent-bit/events.db
+        storage.type filesystem
+
+  # 1) involvedObject·metadata·source를 한 단계 위로 꺼낸다 (involved_kind, metadata_namespace, source_component 등)
+  # 2) 비어 있는 reportingComponent는 지워 source.component가 대신 들어가게 한다 (Rename은 대상 키가 이미 있으면 건너뜀)
+  # 3) 템플릿 이름으로 바꾸고 cluster를 붙인 뒤 템플릿에 있는 필드만 남긴다 (managedFields, uid 등은 버림)
+  filters: |
+    [FILTER]
+        Name nest
+        Match k8s.events
+        Operation lift
+        Nested_under involvedObject
+        Add_prefix involved_
+    [FILTER]
+        Name nest
+        Match k8s.events
+        Operation lift
+        Nested_under metadata
+        Add_prefix metadata_
+    [FILTER]
+        Name nest
+        Match k8s.events
+        Operation lift
+        Nested_under source
+        Add_prefix source_
+    [FILTER]
+        Name modify
+        Match k8s.events
+        Condition Key_value_matches reportingComponent ^$
+        Remove reportingComponent
+    [FILTER]
+        Name modify
+        Match k8s.events
+        Rename reason kubernetes.event.reason
+        Rename type kubernetes.event.type
+        Rename count kubernetes.event.count
+        Rename involved_kind kubernetes.event.involved_object.kind
+        Rename involved_name kubernetes.event.involved_object.name
+        Rename reportingComponent kubernetes.event.reporting_component
+        Rename source_component kubernetes.event.reporting_component
+        Rename metadata_namespace kubernetes.namespace_name
+        Add cluster ${CLUSTER_NAME}
+    [FILTER]
+        Name record_modifier
+        Match k8s.events
+        Allowlist_key message
+        Allowlist_key kubernetes.namespace_name
+        Allowlist_key kubernetes.event.reason
+        Allowlist_key kubernetes.event.type
+        Allowlist_key kubernetes.event.count
+        Allowlist_key kubernetes.event.involved_object.kind
+        Allowlist_key kubernetes.event.involved_object.name
+        Allowlist_key kubernetes.event.reporting_component
+        Allowlist_key cluster
+
+  # Pod 로그 출력(values.yaml)과 같은 옵션. 버퍼 상한만 256M
+  outputs: |
+    [OUTPUT]
+        Name es
+        Match k8s.events
+        Host 10.10.30.1
+        Port 9200
+        HTTP_User fluentbit_k8s
+        HTTP_Passwd ${ELASTICSEARCH_PASSWORD}
+        tls On
+        tls.verify On
+        tls.verify_hostname On
+        tls.ca_file /fluent-bit/tls/efk-ca.crt
+        Logstash_Format On
+        Logstash_Prefix orbit-k8s
+        Logstash_DateFormat %Y.%m.%d
+        Suppress_Type_Name On
+        Write_Operation create
+        Generate_ID On
+        Buffer_Size False
+        Retry_Limit no_limits
+        storage.total_limit_size 256M

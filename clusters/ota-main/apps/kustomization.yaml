@@ -9,3 +9,13 @@ resources:
   - external-secrets-vault.yaml
   - monitoring-agent.yaml
   - orbit-server.yaml
+
+# 공통 Fluent Bit Application의 chart 밖 리소스 경로를 이 클러스터 overlay로 바꾼다 (cluster 값)
+patches:
+  - target:
+      kind: Application
+      name: fluent-bit
+    patch: |-
+      - op: replace
+        path: /spec/sources/1/path
+        value: addons/fluent-bit/ota-main

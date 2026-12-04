@@ -35,6 +35,12 @@ env:
     valueFrom:
       fieldRef:
         fieldPath: spec.nodeName
+  # 클러스터 이름(ota-main 등). 클러스터별 overlay(addons/fluent-bit/<클러스터>)의 ConfigMap
+  - name: CLUSTER_NAME
+    valueFrom:
+      configMapKeyRef:
+        name: fluent-bit-cluster
+        key: name
 
 extraVolumes:
   - name: efk-ca
@@ -92,6 +98,8 @@ config:
   # 자기 로그(fluent-bit namespace)는 빼서 오류 로그가 다시 수집되지 않게 한다.
   # DB에 있는 파일은 저장한 위치부터 이어 읽고, 시작할 때 DB에 없는 파일은 처음부터 읽는다(Read_from_Head).
   # Fluent Bit이 멈춘 동안(노드 재부팅, OOM, 재시작) 새로 생긴 컨테이너의 시작 로그를 놓치지 않기 위해서다.
+  # 노드 journald(두 번째 입력)는 orbit-host로 보낸다. 대상은 k3s·keepalived(API VIP)·ssh·node-exporter, sshd·sudo, 커널 warning 이상.
+  # 처음 시작할 때 이전 기록은 읽지 않고(Read_From_Tail), 이후에는 DB의 읽기 위치부터 읽는다. 저장소는 /var/log 마운트 안의 /var/log/journal
   # 첫 배포 때는 노드에 남은 컨테이너 로그(kubelet 회전 범위)를 한 번 다 읽어 보낸다.
   # Offset_Key: 같은 Pod가 같은 ms에 같은 줄을 여러 번 쓰면 Generate_ID가 같은 ID를 만들어 409로 버려지므로, 파일 위치를 넣어 줄마다 ID를 다르게 한다
   inputs: |
@@ -108,9 +116,26 @@ config:
         Read_from_Head On
         Offset_Key offset
         storage.type filesystem
+    [INPUT]
+        Name systemd
+        Tag node.journal
+        Path /var/log/journal
+        DB /var/fluent-bit/journal.db
+        Read_From_Tail On
+        Systemd_Filter_Type Or
+        Systemd_Filter _SYSTEMD_UNIT=k3s.service
+        Systemd_Filter _SYSTEMD_UNIT=keepalived.service
+        Systemd_Filter _SYSTEMD_UNIT=ssh.service
+        Systemd_Filter _SYSTEMD_UNIT=prometheus-node-exporter.service
+        Systemd_Filter SYSLOG_IDENTIFIER=sshd
+        Systemd_Filter SYSLOG_IDENTIFIER=sudo
+        Systemd_Filter _TRANSPORT=kernel
+        storage.type filesystem
 
-  # 필드는 efk.md 필드 표를 따른다 (log → message, host.name은 노드 이름)
+  # 필드는 efk.md 필드 표를 따른다 (log → message, host.name은 노드 이름, cluster는 클러스터 이름)
   # Buffer_Size 0: API 서버의 Pod 응답 크기 제한 없음. 기본 32k를 넘는 Pod(Cilium 등)는 메타데이터 없이 보내진다
+  # journald는 호스트 Fluent Bit(orbit-infrastructure roles/fluent_bit)과 같게 처리한다: 커널은 PRIORITY 4 이하만,
+  # 필드를 efk 템플릿 이름으로 바꾸고 템플릿에 있는 필드만 남긴다(_PID, _CMDLINE 등은 버림)
   filters: |
     [FILTER]
         Name kubernetes
@@ -124,9 +149,35 @@ config:
         Match kube.*
         Rename log message
         Add host.name ${NODE_NAME}
+        Add cluster ${CLUSTER_NAME}
+    [FILTER]
+        Name grep
+        Match node.journal
+        Logical_Op and
+        Exclude _TRANSPORT ^kernel$
+        Exclude PRIORITY ^[5-7]$
+    [FILTER]
+        Name modify
+        Match node.*
+        Rename MESSAGE message
+        Rename _SYSTEMD_UNIT systemd.unit
+        Rename SYSLOG_IDENTIFIER syslog.identifier
+        Rename PRIORITY syslog.priority
+        Add host.name ${NODE_NAME}
+        Add cluster ${CLUSTER_NAME}
+    [FILTER]
+        Name record_modifier
+        Match node.*
+        Allowlist_key message
+        Allowlist_key systemd.unit
+        Allowlist_key syslog.identifier
+        Allowlist_key syslog.priority
+        Allowlist_key host.name
+        Allowlist_key cluster
 
   # 쓰기 계정은 create_doc만 가능하다. Generate_ID로 재전송해도 같은 ID라 중복 저장되지 않는다(409를 성공으로 처리).
-  # 재시도는 제한 없음, 노드당 버퍼 상한 1G. 상한에 닿으면 오래된 청크부터 버린다.
+  # 재시도는 제한 없음, 노드당 버퍼 상한 Pod 로그 1G·journald 256M. 상한에 닿으면 오래된 청크부터 버린다.
+  # 두 출력의 옵션은 인덱스(orbit-k8s / orbit-host)와 버퍼 상한만 다르다.
   # Buffer_Size False: _bulk 응답 읽기 크기 제한 없음. 기본 512KB면 큰 청크(첫 배포 등)의 응답을 다 읽지 못해
   # 같은 청크가 끝없이 재시도된다(다시 보내도 같은 청크라 응답 크기가 줄지 않는다). 응답 크기는 청크의 레코드 수에 비례한다
   outputs: |
@@ -150,3 +201,23 @@ config:
         Buffer_Size False
         Retry_Limit no_limits
         storage.total_limit_size 1G
+    [OUTPUT]
+        Name es
+        Match node.*
+        Host 10.10.30.1
+        Port 9200
+        HTTP_User fluentbit_k8s
+        HTTP_Passwd ${ELASTICSEARCH_PASSWORD}
+        tls On
+        tls.verify On
+        tls.verify_hostname On
+        tls.ca_file /fluent-bit/tls/efk-ca.crt
+        Logstash_Format On
+        Logstash_Prefix orbit-host
+        Logstash_DateFormat %Y.%m.%d
+        Suppress_Type_Name On
+        Write_Operation create
+        Generate_ID On
+        Buffer_Size False
+        Retry_Limit no_limits
+        storage.total_limit_size 256M

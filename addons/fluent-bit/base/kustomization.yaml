@@ -1,7 +1,8 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# Fluent Bit chart 밖에서 관리하는 리소스. 모든 클러스터가 같은 값을 쓴다
+# Fluent Bit chart 밖에서 관리하는 리소스. 모든 클러스터가 같은 값을 쓴다.
+# Application은 클러스터별 overlay(addons/fluent-bit/<클러스터>)를 읽는다. overlay가 cluster ConfigMap을 더한다
 resources:
   - efk-ca.yaml
   - external-secret.yaml
