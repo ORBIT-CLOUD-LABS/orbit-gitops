@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# CDN Main 클러스터(cdn-main). 평소 모든 다운로드를 받는다 (rp-cdn upstream의 주 서버)
+namespace: cdn
+
+resources:
+  - ../base
+
+# 첫 단계는 서울 Edge 1개로 다운로드·캐시를 확인한다. 실측 뒤 늘린다
+replicas:
+  - name: edge-seoul
+    count: 1

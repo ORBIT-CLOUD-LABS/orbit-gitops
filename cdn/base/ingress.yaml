@@ -1,0 +1,22 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cdn-edge
+  annotations:
+    # TLS는 rp-core가 끝내고 rp-cdn이 HTTP로 넘긴다. Traefik HTTP 입구(NodePort 30080)에만 붙인다
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: cdn.orbit-labs.space
+      http:
+        # 앞 경로(/seoul)는 떼지 않고 넘긴다. Edge nginx가 떼고 서명을 검증한다 (Traefik Middleware 쓰지 않음).
+        # Prefix는 경로 단위로 맞추므로 /seoul-other는 /seoul에 걸리지 않는다
+        paths:
+          - path: /seoul
+            pathType: Prefix
+            backend:
+              service:
+                name: edge-seoul
+                port:
+                  name: http
