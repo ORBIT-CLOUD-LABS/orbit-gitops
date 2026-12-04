@@ -47,6 +47,24 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_pod_name]
         target_label: pod
 
+  # CDN Edge nginx 지표 (연결 수, 요청 수). Pod의 exporter 사이드카(9113)가 stub_status를 바꿔 준다.
+  # 캐시 HIT·MISS와 응답 코드는 접근 로그(efk)로 본다
+  - job_name: cdn-edge
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: [cdn]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app, __meta_kubernetes_pod_container_port_name]
+        regex: cdn-edge;metrics
+        action: keep
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_pod_label_edge]
+        target_label: edge_id
+
   # 클러스터 입구 Traefik (k3s 기본 애드온). 라우트별 요청 수·상태 코드·응답 시간
   - job_name: traefik
     kubernetes_sd_configs:

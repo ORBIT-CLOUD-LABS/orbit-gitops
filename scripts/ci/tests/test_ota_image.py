@@ -25,6 +25,13 @@ class OrbitServerImageTest(unittest.TestCase):
         doc = kustomization(name='orbit-server', newName=ota_image.IMAGE)
         self.assertEqual(ota_image.orbit_server_image(doc), ('1.2.4', DIGEST))
 
+    def test_other_image(self):
+        image = 'ghcr.io/orbit-cloud-labs/orbit-cdn-edge'
+        doc = {'images': [{'name': image, 'newTag': '1.0.0', 'digest': DIGEST}]}
+        self.assertEqual(ota_image.orbit_server_image(doc, image), ('1.0.0', DIGEST))
+        with self.assertRaisesRegex(ota_image.ImageError, '정확히 하나'):
+            ota_image.orbit_server_image(doc)
+
     def test_missing_digest_fails(self):
         with self.assertRaisesRegex(ota_image.ImageError, 'digest가 없습니다'):
             ota_image.orbit_server_image(kustomization(digest=None))

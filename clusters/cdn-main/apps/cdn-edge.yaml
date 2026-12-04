@@ -1,0 +1,30 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cdn-edge
+  namespace: argocd
+spec:
+  project: orbit-k3s-workloads
+  source:
+    repoURL: https://github.com/ORBIT-CLOUD-LABS/orbit-gitops.git
+    targetRevision: main
+    path: cdn/main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cdn
+  syncPolicy:
+    # main에 머지되면 사람 손 없이 반영. 클러스터에서 직접 바꾼 값은 Git 값으로 되돌린다 (selfHeal)
+    # Git에서 지운 리소스는 자동으로 지우지 않는다 (prune 끔). 롤백은 Git revert (docs/sync-policy.md)
+    automated:
+      enabled: true
+      prune: false
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      # ExternalSecret CRD는 ESO Application이 설치. 첫 설치 때 CRD가 없으면 dry-run만 건너뛴다
+      - SkipDryRunOnMissingResource=true

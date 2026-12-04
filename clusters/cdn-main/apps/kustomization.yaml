@@ -8,3 +8,4 @@ resources:
   - ../../common/monitoring
   - external-secrets-vault.yaml
   - monitoring-agent.yaml
+  - cdn-edge.yaml

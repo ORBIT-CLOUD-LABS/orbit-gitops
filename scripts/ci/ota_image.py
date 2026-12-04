@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""ota/base/kustomization.yaml에서 orbit-server 이미지의 버전과 digest를 읽는다.
+"""kustomization.yaml에서 앱 이미지의 버전과 digest를 읽는다 (ota/base의 orbit-server, cdn/base의 orbit-cdn-edge).
 
+사용: ota_image.py <kustomization.yaml> [이미지 이름, 기본 orbit-server]
 출력: <버전> <digest> (예: 1.2.4 sha256:...)
 파일이 없으면 아무것도 출력하지 않고 0으로 끝난다. 형식이 틀리면 1로 끝난다.
 """
@@ -18,15 +19,15 @@ class ImageError(RuntimeError):
     pass
 
 
-def orbit_server_image(document):
+def orbit_server_image(document, image=IMAGE):
     if not isinstance(document, dict):
         raise ImageError('Kustomization 파일이 아닙니다')
     entries = [
         entry for entry in document.get('images') or []
-        if isinstance(entry, dict) and IMAGE in (entry.get('name'), entry.get('newName'))
+        if isinstance(entry, dict) and image in (entry.get('name'), entry.get('newName'))
     ]
     if len(entries) != 1:
-        raise ImageError('orbit-server images 항목이 정확히 하나여야 합니다')
+        raise ImageError(f'{image} images 항목이 정확히 하나여야 합니다')
     version = str(entry_value(entries[0], 'newTag'))
     digest = str(entry_value(entries[0], 'digest'))
     if not VERSION.fullmatch(version):
@@ -38,13 +39,13 @@ def orbit_server_image(document):
 
 def entry_value(entry, key):
     if key not in entry:
-        raise ImageError(f'orbit-server images 항목에 {key}가 없습니다')
+        raise ImageError(f'images 항목에 {key}가 없습니다')
     return entry[key]
 
 
 def main(argv):
-    if len(argv) != 1:
-        print('사용법: ota_image.py <kustomization.yaml>', file=sys.stderr)
+    if len(argv) not in (1, 2):
+        print('사용법: ota_image.py <kustomization.yaml> [이미지 이름]', file=sys.stderr)
         return 2
     try:
         with open(argv[0], encoding='utf-8') as stream:
@@ -52,7 +53,7 @@ def main(argv):
     except FileNotFoundError:
         return 0
     try:
-        version, digest = orbit_server_image(yaml.safe_load(text))
+        version, digest = orbit_server_image(yaml.safe_load(text), *argv[1:])
     except (ImageError, yaml.YAMLError) as error:
         print(f'이미지 읽기 실패: {error}', file=sys.stderr)
         return 1

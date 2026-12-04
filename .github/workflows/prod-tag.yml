@@ -1,6 +1,6 @@
 name: Prod tag
 
-# main(Argo CD가 읽는 운영 브랜치)의 ota/base orbit-server 이미지가 바뀌면(릴리스든 revert든) 그 digest에 prod 태그를 옮긴다.
+# main(Argo CD가 읽는 운영 브랜치)의 ota/base orbit-server, cdn/base orbit-cdn-edge 이미지가 바뀌면(릴리스든 revert든) 그 digest에 prod 태그를 옮긴다.
 # 배포 PR이 열려 있기만 한 버전은 아직 운영이 아니므로 옮기지 않는다.
 # prod는 GHCR에서 운영 버전을 알아보기 위한 표시용이다. Argo CD와 매니페스트는 이 태그를 쓰지 않는다.
 on:
@@ -8,25 +8,33 @@ on:
     branches: [ main ]
     paths:
       - 'ota/base/kustomization.yaml'
+      - 'cdn/base/kustomization.yaml'
   workflow_dispatch:
 
 permissions:
   contents: read
   packages: write
 
-# 한 번에 하나만 돌고, 대기 중인 실행은 가장 최근 것만 남는다.
-concurrency:
-  group: prod-tag
-  cancel-in-progress: false
-
-env:
-  IMAGE_NAME: ghcr.io/orbit-cloud-labs/orbit-server
-  TARGET: ota/base/kustomization.yaml
-
 jobs:
   prod-tag:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # 이미지마다 한 번에 하나만 돌고, 대기 중인 실행은 가장 최근 것만 남는다.
+    # 바뀌지 않은 이미지는 prod가 이미 같은 digest라 아무것도 하지 않는다
+    concurrency:
+      group: prod-tag-${{ matrix.image }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: orbit-server
+            target: ota/base/kustomization.yaml
+          - image: orbit-cdn-edge
+            target: cdn/base/kustomization.yaml
+    env:
+      IMAGE_NAME: ghcr.io/orbit-cloud-labs/${{ matrix.image }}
+      TARGET: ${{ matrix.target }}
 
     steps:
       - name: Checkout
@@ -42,14 +50,14 @@ jobs:
       - name: Install PyYAML
         run: python -m pip install --disable-pip-version-check PyYAML==6.0.3
 
-      - name: Read ota/base image
+      - name: Read image
         id: image
         run: |
           set -euo pipefail
           # 늦게 시작한 실행이 더 새 커밋의 결과를 덮어쓰지 않게, 브랜치 최신 커밋 기준으로 읽는다.
           git fetch --no-tags origin main
           git checkout --quiet FETCH_HEAD
-          image="$(python scripts/ci/ota_image.py "$TARGET")"
+          image="$(python scripts/ci/ota_image.py "$TARGET" "$IMAGE_NAME")"
           read -r version digest <<<"$image" || true
           if [ -z "$version" ]; then
             echo "$TARGET 이 없습니다. prod 태그를 옮기지 않습니다."

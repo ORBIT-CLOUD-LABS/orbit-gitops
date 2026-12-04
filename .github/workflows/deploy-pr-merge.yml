@@ -1,6 +1,6 @@
 name: Deploy PR merge
 
-# orbit-server·orbit-visualization 릴리스 봇이 연 배포 PR을 Manifest Checks 통과 뒤 봇이 머지한다.
+# orbit-server·orbit-visualization·orbit-cdn-edge 릴리스 봇이 연 배포 PR을 Manifest Checks 통과 뒤 봇이 머지한다.
 # 배포의 사람 승인은 각 앱 저장소 develop → main PR 한 번이다. 사람이 연 PR이나 사람이 고친 배포 PR은 건드리지 않는다.
 # 승인 규칙은 App이 PR 머지 때만 우회하고, manifest-checks 필수 검사는 우회하지 않는다 (docs/deploy-pr-merge.md).
 # workflow_run은 main에 있는 이 파일로 돌고 PR 코드를 체크아웃하지 않는다. GitHub API만 쓴다.
@@ -17,17 +17,17 @@ concurrency:
 
 env:
   BOT: orbit-cloud-gitops-bot
-  TARGET: ota/base/kustomization.yaml
 
 jobs:
   merge:
-    # 이 저장소 release/orbit-server-*·release/orbit-visualization-* 브랜치의 PR 검사가 성공했을 때만
+    # 이 저장소 release/orbit-server-*·release/orbit-visualization-*·release/orbit-cdn-edge-* 브랜치의 PR 검사가 성공했을 때만
     if: >-
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       (startsWith(github.event.workflow_run.head_branch, 'release/orbit-server-') ||
-       startsWith(github.event.workflow_run.head_branch, 'release/orbit-visualization-'))
+       startsWith(github.event.workflow_run.head_branch, 'release/orbit-visualization-') ||
+       startsWith(github.event.workflow_run.head_branch, 'release/orbit-cdn-edge-'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -53,6 +53,12 @@ jobs:
           set -euo pipefail
           test "$APP_SLUG" = "$BOT" || { echo "::error::예상하지 않은 App: $APP_SLUG"; exit 1; }
           skip() { echo "::notice::$1 봇이 머지하지 않습니다. 사람 승인을 기다립니다."; echo "건너뜀: $1" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+
+          # 배포 PR이 바꿀 수 있는 파일은 앱마다 하나다 (OTA 앱은 ota/base, CDN Edge는 cdn/base)
+          case "$BRANCH" in
+            release/orbit-cdn-edge-*) TARGET=cdn/base/kustomization.yaml ;;
+            *) TARGET=ota/base/kustomization.yaml ;;
+          esac
 
           pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0]')"
           [ -n "$pr" ] && [ "$pr" != null ] || skip "$BRANCH 의 열린 배포 PR이 없습니다."
