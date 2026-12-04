@@ -15,4 +15,4 @@ patches:
         value: kubernetes-ota-sub
       - op: replace
         path: /spec/conditions/0/namespaces
-        value: [ota]
+        value: [ota, fluent-bit]

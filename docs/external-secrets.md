@@ -17,8 +17,9 @@
 | Vault 연결 선언 | `addons/external-secrets/base/` + `addons/external-secrets/<클러스터>/` | Vault 로그인 경로 `kubernetes-<클러스터>`, Store 사용 namespace |
 
 - Vault 로그인 경로는 클러스터마다 하나다(orbit-infrastructure `hvault_k8s_clusters`). 경로가 다르면 Store가 `Ready=False`다.
-- Store 사용 namespace는 OTA 클러스터가 `ota`뿐이고, CDN 클러스터는 아직 없다(`[]`). Fluent Bit(`fluent-bit`)은 배포할 때([#79](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/79)) 4개 overlay에 추가한다.
+- Store 사용 namespace는 OTA 클러스터가 `ota`, `fluent-bit`, CDN 클러스터가 `fluent-bit`다. `fluent-bit`는 Fluent Bit 배포([#79](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/79), [fluent-bit.md](fluent-bit.md))와 함께 추가했다.
 - CDN 클러스터의 ESO는 원래 Edge 배포를 정한 뒤 넣을 계획이었으나, Fluent Bit이 Elasticsearch 비밀번호를 받아야 해서 먼저 넣었다([#78](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/78)). 구성은 OTA와 같고 Vault 로그인 경로만 `kubernetes-cdn-main`, `kubernetes-cdn-sub`다.
+- CDN 적용 확인(2026-12-04, PR #80 머지 `07ab110` 뒤): 두 클러스터에서 `external-secrets`, `external-secrets-vault`가 Synced/Healthy, ESO Pod 3개 Running, `ClusterSecretStore/orbit-vault` `Ready=True`. Store Ready로 `auth/kubernetes-cdn-*` 로그인과 vault → CDN VIP 6443 경로를 확인했다. cdn-main은 이미지 pull 동안 잠시 OutOfSync였다가 retry 안에 맞춰져 수동 Sync는 하지 않았다.
 - 아래 절부터는 재설계 전 단일 클러스터(`clusters/orbit-k3s`, 지금은 삭제) 기준의 설치·적용 기록이다.
 
 ## 설치 선언
@@ -56,8 +57,7 @@ namespace 생성과 AppProject 대상 허용은 orbit-infrastructure에서 관�
 로컬 infrastructure 코드의 `argocd_addons_namespaces`에 `external-secrets`와
 `fluent-bit`가 포함된 것을 확인했다. 2026-12-04에 4개 클러스터 모두 `fluent-bit` namespace가
 있는 것을 확인했다.
-Store 사용 허용 namespace에 `fluent-bit`는 아직 없다. Fluent Bit 배포([#79](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/79))에서
-4개 클러스터 overlay(`addons/external-secrets/<클러스터>`)에 함께 추가한다.
+4개 클러스터 overlay(`addons/external-secrets/<클러스터>`)의 Store 사용 namespace에 `fluent-bit`를 넣었다([#79](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/79)).
 
 ## 렌더링 확인 (2026-11-10)
 
@@ -105,7 +105,7 @@ kubectl kustomize clusters/ota-main/apps
 - Vault: `https://vault.orbit-labs.space:8200` (vault VM `10.10.0.1`), KV `path: secret`, `version: v2`.
 - 인증: `mountPath: kubernetes-<클러스터>`, 역할 `eso`, SA `external-secrets/external-secrets`,
   audience `https://kubernetes.default.svc.cluster.local`.
-- `conditions.namespaces`는 클러스터 overlay에서 정한다. OTA 클러스터는 `ota`만 허용하고, CDN 클러스터는 base 값(`[]`)을 그대로 써서 아무 namespace도 허용하지 않는다.
+- `conditions.namespaces`는 클러스터 overlay에서 정한다. OTA 클러스터는 `ota`, `fluent-bit`, CDN 클러스터는 `fluent-bit`만 허용한다.
   다른 앱을 추가할 때는 해당 namespace를 검토 후 그 클러스터 overlay에 명시적으로 추가한다. ESO가 실행되는 `external-secrets`
   namespace를 Store 사용 대상으로 추가할 필요는 없다.
 - Vault 정책의 실제 읽기 범위는 `secret/orbit/k3s/*`다. Store의 namespace 제한은
@@ -157,6 +157,9 @@ sudo k3s kubectl wait --for=condition=Ready clustersecretstore/orbit-vault --tim
 서버 측 dry-run과 실제 배포 상태 확인 결과는 아래 적용 기록에 남긴다.
 
 ## Fluent Bit ExternalSecret
+
+> 현재 선언: ExternalSecret은 `addons/fluent-bit/base/external-secret.yaml`로 옮겼고, 4개 클러스터의 `fluent-bit` Application(`clusters/common/fluent-bit`)이 chart와 함께 배포한다.
+> `orbit-k3s-fluent-bit-secrets` Application과 `addons/fluent-bit/secrets/`는 재설계 전 기록이다. 현재 구성은 [fluent-bit.md](fluent-bit.md)를 본다.
 
 `orbit-k3s-fluent-bit-secrets` Application은 `develop`의 `addons/fluent-bit/secrets/`를
 배포한다. namespace는 `fluent-bit`, 프로젝트는 `orbit-k3s-addons`다.

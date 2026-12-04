@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Fluent Bit chart 밖에서 관리하는 리소스. 모든 클러스터가 같은 값을 쓴다
+resources:
+  - efk-ca.yaml
+  - external-secret.yaml

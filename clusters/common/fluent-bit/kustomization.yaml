@@ -1,0 +1,6 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# 모든 클러스터가 같은 설정으로 설치하는 Fluent Bit (Pod 로그 → log VM Elasticsearch). 클러스터 apps에서 이 폴더를 resources로 읽는다
+resources:
+  - fluent-bit.yaml

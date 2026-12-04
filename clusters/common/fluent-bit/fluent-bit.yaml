@@ -1,0 +1,37 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fluent-bit
+  namespace: argocd
+spec:
+  project: orbit-k3s-addons
+  # chart와 values는 addons/fluent-bit/values.yaml, chart 밖 리소스(CA ConfigMap, ExternalSecret)는 addons/fluent-bit/base
+  sources:
+    - repoURL: https://fluent.github.io/helm-charts
+      chart: fluent-bit
+      targetRevision: "0.58.4"
+      helm:
+        releaseName: fluent-bit
+        valueFiles:
+          - $values/addons/fluent-bit/values.yaml
+    - repoURL: https://github.com/ORBIT-CLOUD-LABS/orbit-gitops.git
+      targetRevision: main
+      ref: values
+      path: addons/fluent-bit/base
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: fluent-bit
+  syncPolicy:
+    automated:
+      enabled: true
+      prune: false
+      selfHeal: false
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      # ExternalSecret CRD는 ESO Application이 설치한다. 새 클러스터에서 함께 만들어질 때 CRD가 없으면 dry-run만 건너뛴다
+      - SkipDryRunOnMissingResource=true
