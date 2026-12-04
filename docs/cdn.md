@@ -24,6 +24,7 @@ CDN Main·Sub 클러스터의 Edge 선언. 이미지와 nginx 설정은 [orbit-c
   Argo CD 업무 프로젝트(`orbit-k3s-workloads`)가 Traefik CRD(Middleware)를 허용하지 않아서다.
 - Ingress `Prefix`는 경로 단위로 맞추므로 `/seoul-other`는 `/seoul`에 걸리지 않는다.
 - OTA 서버 헬스체크는 `https://cdn.orbit-labs.space/seoul/healthz`, Pod readiness·liveness는 `/seoul/healthz`.
+- 헬스체크 경로(`/seoul/healthz`, Exact)는 Ingress에서 전용 Service `edge-seoul-health`(대상은 같은 Pod)로 보낸다. Traefik 지표의 서비스 이름(`cdn-edge-seoul-health-http@kubernetes`)으로 골라 Grafana 입구 요청에서 뺀다. Edge를 더하면 `edge-<이름>-health` Service와 경로를 같이 둔다.
 
 ## 값
 
