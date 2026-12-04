@@ -31,7 +31,9 @@ log VM의 Elasticsearch로 보낸다. 저장·보관·화면(Kibana)은 log VM�
 | 출발지 | Pod에서 나가는 패킷은 노드 주소로 바뀐다(Cilium 기본). log 방화벽은 클러스터 VM의 9200을 받는다 |
 
 - 쓰기 계정은 문서 생성(`create`)만 할 수 있다. `Generate_ID On`이라 같은 로그를 다시 보내도 같은 ID가 되어 409로 끝나고 중복 저장되지 않는다.
-- ExternalSecret은 sync-wave `-1`이라 Argo CD가 Secret이 만들어진 뒤에 DaemonSet을 만든다.
+  ID는 레코드 전체로 만들어지므로, 입력에서 파일 위치(`offset`)를 붙여 같은 ms에 같은 내용이 반복된 줄도 서로 다른 문서로 저장한다.
+- ExternalSecret과 DaemonSet은 같은 Application에서 순서 없이 만들어진다. Secret이 생기기 전에는 Pod가 `CreateContainerConfigError`로 기다리다가 kubelet 재시도로 스스로 뜬다.
+  sync-wave로 순서를 두면 ExternalSecret이 잠깐 Degraded일 때(Store 허용 namespace 반영 전 등) Sync 전체가 실패하고 같은 커밋으로는 다시 돌지 않아 두지 않았다.
 
 ## 수집 범위
 
@@ -60,7 +62,8 @@ log VM의 Elasticsearch로 보낸다. 저장·보관·화면(Kibana)은 log VM�
 | 항목 | 값 |
 | --- | --- |
 | 위치 | 노드 hostPath `/var/fluent-bit` (`DirectoryOrCreate`). Pod가 다시 만들어져도 남는다 |
-| 읽기 위치 | `/var/fluent-bit/tail-containers.db`. 처음 시작할 때는 기존 로그를 읽지 않고, 이후에는 이어서 읽는다 |
+| 읽기 위치 | `/var/fluent-bit/tail-containers.db`. DB에 있는 파일은 저장한 위치부터, 시작할 때 DB에 없는 파일은 처음부터 읽는다(`Read_from_Head On`). Fluent Bit이 멈춘 동안 새로 생긴 컨테이너의 시작 로그도 보낸다 |
+| 첫 배포 | 노드에 남은 컨테이너 로그(kubelet 회전 범위)를 한 번 다 읽어 보낸다. 로그 시각 기준 날짜 인덱스로 들어가고, ILM은 인덱스를 만든 날부터 7일을 센다 |
 | 파일 버퍼 | `/var/fluent-bit/storage`. 노드당 상한 1G(`storage.total_limit_size`). 상한에 닿으면 오래된 청크부터 버린다 |
 | 재시도 | 제한 없음(`Retry_Limit no_limits`) |
 | 메모리 | 메모리에 올리는 청크 32개(`storage.max_chunks_up`, 청크 약 2MB). 기본 128이면 재전송 때 메모리 상한 256Mi를 넘을 수 있다 |
@@ -79,6 +82,8 @@ sudo k3s kubectl -n fluent-bit logs ds/fluent-bit --tail=50 | grep -iE 'error|wa
 ```
 
 - Pod Ready는 readiness probe(`/api/v2/health`, 포트 2020)가 통과했다는 뜻이다. `Health_Check On`이라 출력 오류·재시도가 쌓이면 Ready가 풀린다.
+  그래서 log VM이 멈추면 Pod가 NotReady, `fluent-bit` Application이 Degraded가 된다. 전송이 막혔다는 신호로 쓰며, 로그는 버퍼에 쌓인다.
+  같은 이유로 log VM이 멈춘 동안 `rollout restart`를 하면 첫 Pod가 Ready가 되지 않아 롤아웃이 노드 하나에서 멈춘다. 재시작은 log VM이 정상일 때 한다.
 - 공식 이미지는 distroless라 `exec`로 shell을 쓸 수 없다. health를 직접 보려면 server VM에서 `port-forward`로 연다.
 
 Kibana(`https://kibana.orbit-labs.space`, Tailscale)의 데이터 뷰 `orbit-k8s`에서 `host.name`, `kubernetes.namespace_name`, `kubernetes.pod_name`별로 로그가 보여야 한다.
@@ -100,7 +105,7 @@ working set이 요청(128Mi)을 자주 넘으면 요청을 올린다. 노드 메
 
 1. Vault `secret/orbit/k3s/fluent-bit`의 `password`를 바꾸고 log VM 계정에 반영한다(orbit-infrastructure `docs/efk.md` 계정 절).
 2. ESO가 1분 안에 Secret을 갱신한다.
-3. 환경 변수는 Pod가 시작할 때만 읽으므로 클러스터마다 DaemonSet을 재시작한다.
+3. 환경 변수는 Pod가 시작할 때만 읽으므로 클러스터마다 DaemonSet을 재시작한다. log VM 계정 비밀번호가 먼저 바뀌어 있어야 새 Pod가 Ready가 된다.
 
 ```bash
 sudo k3s kubectl -n fluent-bit rollout restart daemonset/fluent-bit

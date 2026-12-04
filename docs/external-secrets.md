@@ -158,7 +158,7 @@ sudo k3s kubectl wait --for=condition=Ready clustersecretstore/orbit-vault --tim
 
 ## Fluent Bit ExternalSecret
 
-> 현재 선언: ExternalSecret은 `addons/fluent-bit/base/external-secret.yaml`로 옮겼고, 4개 클러스터의 `fluent-bit` Application(`clusters/common/fluent-bit`)이 chart와 함께 배포한다(sync-wave `-1`).
+> 현재 선언: ExternalSecret은 `addons/fluent-bit/base/external-secret.yaml`로 옮겼고, 4개 클러스터의 `fluent-bit` Application(`clusters/common/fluent-bit`)이 chart와 함께 배포한다.
 > `orbit-k3s-fluent-bit-secrets` Application과 `addons/fluent-bit/secrets/`는 재설계 전 기록이다. 현재 구성은 [fluent-bit.md](fluent-bit.md)를 본다.
 
 `orbit-k3s-fluent-bit-secrets` Application은 `develop`의 `addons/fluent-bit/secrets/`를

@@ -90,7 +90,10 @@ config:
         storage.backlog.mem_limit 16M
 
   # 자기 로그(fluent-bit namespace)는 빼서 오류 로그가 다시 수집되지 않게 한다.
-  # 처음 시작할 때는 기존 로그를 읽지 않고(Read_from_Head 기본 Off), 이후 위치는 DB로 이어 읽는다
+  # DB에 있는 파일은 저장한 위치부터 이어 읽고, 시작할 때 DB에 없는 파일은 처음부터 읽는다(Read_from_Head).
+  # Fluent Bit이 멈춘 동안(노드 재부팅, OOM, 재시작) 새로 생긴 컨테이너의 시작 로그를 놓치지 않기 위해서다.
+  # 첫 배포 때는 노드에 남은 컨테이너 로그(kubelet 회전 범위)를 한 번 다 읽어 보낸다.
+  # Offset_Key: 같은 Pod가 같은 ms에 같은 줄을 여러 번 쓰면 Generate_ID가 같은 ID를 만들어 409로 버려지므로, 파일 위치를 넣어 줄마다 ID를 다르게 한다
   inputs: |
     [INPUT]
         Name tail
@@ -102,9 +105,12 @@ config:
         DB.locking true
         Skip_Long_Lines On
         Refresh_Interval 10
+        Read_from_Head On
+        Offset_Key offset
         storage.type filesystem
 
   # 필드는 efk.md 필드 표를 따른다 (log → message, host.name은 노드 이름)
+  # Buffer_Size 0: API 서버의 Pod 응답 크기 제한 없음. 기본 32k를 넘는 Pod(Cilium 등)는 메타데이터 없이 보내진다
   filters: |
     [FILTER]
         Name kubernetes
@@ -112,6 +118,7 @@ config:
         Merge_Log Off
         Labels On
         Annotations Off
+        Buffer_Size 0
     [FILTER]
         Name modify
         Match kube.*
