@@ -142,3 +142,19 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+---
+# 헬스체크 전용 Service. 대상은 위와 같다. OTA 서버가 10초마다 부르는 /seoul/healthz를 이 Service로 받아
+# Traefik 지표(traefik_service_requests_total)에서 서비스 이름으로 골라 대시보드 입구 요청에서 뺀다 (orbit-infrastructure docs/lgtm.md)
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-seoul-health
+spec:
+  type: ClusterIP
+  selector:
+    app: cdn-edge
+    edge: edge-seoul
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
