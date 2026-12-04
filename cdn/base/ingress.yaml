@@ -13,6 +13,14 @@ spec:
         # 앞 경로(/seoul)는 떼지 않고 넘긴다. Edge nginx가 떼고 서명을 검증한다 (Traefik Middleware 쓰지 않음).
         # Prefix는 경로 단위로 맞추므로 /seoul-other는 /seoul에 걸리지 않는다
         paths:
+          # 헬스체크는 전용 Service로 보낸다(지표에서 따로 세려고). Traefik은 규칙이 긴 쪽(Path)을 먼저 맞춘다
+          - path: /seoul/healthz
+            pathType: Exact
+            backend:
+              service:
+                name: edge-seoul-health
+                port:
+                  name: http
           - path: /seoul
             pathType: Prefix
             backend:
