@@ -5,7 +5,8 @@ metadata:
   namespace: argocd
 spec:
   project: orbit-k3s-addons
-  # chart와 values는 addons/fluent-bit/values.yaml, chart 밖 리소스(CA ConfigMap, ExternalSecret)는 addons/fluent-bit/base
+  # chart와 values는 addons/fluent-bit/values.yaml, chart 밖 리소스(CA ConfigMap, ExternalSecret, cluster ConfigMap)는 addons/fluent-bit/<클러스터>.
+  # 아래 path는 각 클러스터 apps/kustomization.yaml이 자기 overlay로 바꾼다
   sources:
     - repoURL: https://fluent.github.io/helm-charts
       chart: fluent-bit

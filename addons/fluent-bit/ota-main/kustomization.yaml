@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# ota-main 클러스터의 Fluent Bit chart 밖 리소스. 로그에 붙는 cluster 값만 클러스터마다 다르다
+resources:
+  - ../base
+
+# values.yaml의 환경 변수 CLUSTER_NAME이 이 이름으로 읽으므로 해시를 붙이지 않는다
+configMapGenerator:
+  - name: fluent-bit-cluster
+    options:
+      disableNameSuffixHash: true
+    literals:
+      - name=ota-main

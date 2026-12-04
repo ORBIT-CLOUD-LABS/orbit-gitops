@@ -35,6 +35,12 @@ env:
     valueFrom:
       fieldRef:
         fieldPath: spec.nodeName
+  # 클러스터 이름(ota-main 등). 클러스터별 overlay(addons/fluent-bit/<클러스터>)의 ConfigMap
+  - name: CLUSTER_NAME
+    valueFrom:
+      configMapKeyRef:
+        name: fluent-bit-cluster
+        key: name
 
 extraVolumes:
   - name: efk-ca
@@ -109,7 +115,7 @@ config:
         Offset_Key offset
         storage.type filesystem
 
-  # 필드는 efk.md 필드 표를 따른다 (log → message, host.name은 노드 이름)
+  # 필드는 efk.md 필드 표를 따른다 (log → message, host.name은 노드 이름, cluster는 클러스터 이름)
   # Buffer_Size 0: API 서버의 Pod 응답 크기 제한 없음. 기본 32k를 넘는 Pod(Cilium 등)는 메타데이터 없이 보내진다
   filters: |
     [FILTER]
@@ -124,6 +130,7 @@ config:
         Match kube.*
         Rename log message
         Add host.name ${NODE_NAME}
+        Add cluster ${CLUSTER_NAME}
 
   # 쓰기 계정은 create_doc만 가능하다. Generate_ID로 재전송해도 같은 ID라 중복 저장되지 않는다(409를 성공으로 처리).
   # 재시도는 제한 없음, 노드당 버퍼 상한 1G. 상한에 닿으면 오래된 청크부터 버린다.
