@@ -57,7 +57,7 @@ log VM의 Elasticsearch로 보낸다. 저장·보관·화면(Kibana)은 log VM�
 - 노드 journald(`orbit-host-*`), Kubernetes 이벤트
 - Nginx·서버 로그 파싱(`parsed.*`, `level`). CDN Edge·서버의 로그 형식을 정한 뒤 추가한다
 - `cluster` 필드. log VM 인덱스 템플릿에 필드를 더해야 한다(orbit-infrastructure)
-- Fluent Bit 지표 수집과 알림
+- Fluent Bit 알림. 지표는 수집하지만([지표](#지표)) 클러스터 Prometheus는 agent라 규칙을 평가하지 못하고, metric VM Alertmanager에 채널·규칙이 아직 없다(orbit-infrastructure)
 
 ## 버퍼와 읽기 위치
 
@@ -96,6 +96,31 @@ done
 Kibana(`https://kibana.orbit-labs.space`, Tailscale)의 데이터 뷰 `orbit-k8s`에서 `host.name`, `kubernetes.namespace_name`, `kubernetes.pod_name`별로 로그가 보여야 한다.
 
 네트워크 경로는 Hubble UI(`https://hubble.orbit-labs.space`)에서 `fluent-bit` namespace → `10.10.30.1:9200` 흐름으로 볼 수 있다. log VM 방화벽에서 막힌 것은 Cilium이 보지 못하고 응답 없는 흐름으로만 보인다.
+
+## 지표
+
+Prometheus agent의 `fluent-bit` job이 파드마다 `:2020/api/v2/metrics/prometheus`를 5초마다 긁어 metric VM으로 보낸다([monitoring.md](monitoring.md)).
+라벨은 `cluster`, `node`, `pod`이고, 플러그인은 `name`(`tail.0` 입력, `es.0` 출력, `storage_backlog.1` 재시작 때 남은 버퍼 읽기)으로 나뉜다.
+
+전송이 막혀도 파드는 Ready로 남을 수 있다([#82](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/82)). 아래로 본다.
+
+```promql
+# 수집 대상이 살아 있는지 (클러스터마다 3)
+count by (cluster) (up{job="fluent-bit"} == 1)
+# 재시도: log VM이 정상인데 계속 오르면 전송이 막힌 것
+sum by (cluster, node) (rate(fluentbit_output_retries_total{name="es.0"}[5m]))
+sum by (cluster, node) (increase(fluentbit_output_errors_total{name="es.0"}[15m]))
+# Fluent Bit이 남긴 warn·error 로그 수. #82는 warn으로만 드러났다
+sum by (cluster, node, message_type) (increase(fluentbit_logger_logs_total{message_type=~"warn|error"}[15m]))
+# 노드 디스크 버퍼의 청크 수. 평소 몇 개이고, 계속 늘면 보내는 속도가 읽는 속도를 못 따라간다
+max by (cluster, node) (fluentbit_storage_fs_chunks)
+# 보낸 레코드 수
+sum by (cluster) (rate(fluentbit_output_proc_records_total{name="es.0"}[5m]))
+# 출력이 버린 레코드 (0이어야 한다)
+sum by (cluster, node) (increase(fluentbit_output_dropped_records_total{name="es.0"}[1h]))
+```
+
+- `fluentbit_output_retries_failed_total`은 재시도를 포기한 배치 수다. `Retry_Limit no_limits`라 포기하지 않으므로 항상 0이다. 전송 실패는 위 재시도·오류로 본다.
 
 ## 리소스 조정
 
@@ -140,6 +165,7 @@ helm template fluent-bit fluent/fluent-bit --version <chart 버전> -n fluent-bi
 | `kubectl kustomize addons/fluent-bit/base`, `clusters/*/apps` | 성공 |
 | `kubeconform -strict -kubernetes-version 1.35.9` (datreeio CRDs-catalog 포함) | 전부 Valid, Skipped 0 |
 | 설정 문법 | 렌더된 `fluent-bit.conf`로 `fluent-bit:5.1.5`(같은 digest, amd64) `--dry-run` → `configuration test is successful`. `Buffer_Size False` 추가 뒤 다시 실행해 같은 결과 |
+| 지표 ([#87](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/87)) | 같은 이미지를 렌더된 설정으로 띄워(출력 Host만 `127.0.0.1`) `/api/v2/metrics/prometheus` 88줄·50종 확인. `prometheus.yml`은 같은 Prometheus 이미지(v3.13.5)에서 `promtool check config --agent` 성공 |
 | CA | astra 원본과 SHA-256 같음. astra에서 이 CA로 `10.10.30.1:9200` 서버 인증서 검증 `Verify return code: 0 (ok)` |
 
 ## 배포 후 확인 (2026-12-04)
