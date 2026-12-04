@@ -126,7 +126,9 @@ config:
         Add host.name ${NODE_NAME}
 
   # 쓰기 계정은 create_doc만 가능하다. Generate_ID로 재전송해도 같은 ID라 중복 저장되지 않는다(409를 성공으로 처리).
-  # 재시도는 제한 없음, 노드당 버퍼 상한 1G. 상한에 닿으면 오래된 청크부터 버린다
+  # 재시도는 제한 없음, 노드당 버퍼 상한 1G. 상한에 닿으면 오래된 청크부터 버린다.
+  # Buffer_Size False: _bulk 응답 읽기 크기 제한 없음. 기본 512KB면 큰 청크(첫 배포 등)의 응답을 다 읽지 못해
+  # 같은 청크가 끝없이 재시도된다(다시 보내도 같은 청크라 응답 크기가 줄지 않는다). 응답 크기는 청크의 레코드 수에 비례한다
   outputs: |
     [OUTPUT]
         Name es
@@ -145,5 +147,6 @@ config:
         Suppress_Type_Name On
         Write_Operation create
         Generate_ID On
+        Buffer_Size False
         Retry_Limit no_limits
         storage.total_limit_size 1G
