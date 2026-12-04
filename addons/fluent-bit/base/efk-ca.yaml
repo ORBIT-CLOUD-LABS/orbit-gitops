@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fluent-bit-efk-ca
+  namespace: fluent-bit
+  # log VM Elasticsearch(10.10.30.1:9200) 서버 인증서를 검증할 공개 CA (ORBIT EFK CA).
+  # 원본은 orbit-infrastructure efk 역할이 만든 CA이고, astra /etc/fluent-bit/efk-ca.crt와 같다. 개인키는 log VM에만 있다
+data:
+  efk-ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIBsjCCATigAwIBAgIUWm5Itm8JFlMGv7ZnatfS1D8hkvIwCgYIKoZIzj0EAwIw
+    FzEVMBMGA1UEAwwMT1JCSVQgRUZLIENBMB4XDTI2MTEyMDA4MTAxOVoXDTM2MTEx
+    NzA4MTAxOVowFzEVMBMGA1UEAwwMT1JCSVQgRUZLIENBMHYwEAYHKoZIzj0CAQYF
+    K4EEACIDYgAEdlWIfhIYeMzG3iYWyfCCLM9aobGvU9DxVfRtrc6ouPrUymJOoUIX
+    X3D/gYQfSRgL0C8b7ij99mjfh2fwo3OxklEcARccrQMKmWVchljx2xFsssnw9eem
+    l2XRgDYLlufso0UwQzAOBgNVHQ8BAf8EBAMCAQYwEgYDVR0TAQH/BAgwBgEB/wIB
+    ADAdBgNVHQ4EFgQUKOXuNkMSyvIAmERGDTbmuVdBRr0wCgYIKoZIzj0EAwIDaAAw
+    ZQIwIMeDtOkILWbvHFtb9HKYIAR5U2lHyOxfiIM78pToA0RqOxDQCBsVsLuZ0mT9
+    1DVWAjEAgb+TJfjBbqWuy4RxA15fjNb/AY93JY6ZQ0yAkWf6lINMy2ofaPB2rfr8
+    aVL07R3N
+    -----END CERTIFICATE-----
