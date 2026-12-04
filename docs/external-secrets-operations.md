@@ -29,7 +29,7 @@ CRD가 실제 클러스터에 준비된 뒤, 저장소 루트의 현재 선언�
 
 ```bash
 kubectl kustomize addons/external-secrets/<클러스터> | kubectl apply --dry-run=server -f -
-kubectl kustomize addons/fluent-bit/secrets | kubectl apply --dry-run=server -f -
+kubectl kustomize addons/fluent-bit/base | kubectl apply --dry-run=server -f -
 ```
 
 ## 장애 확인
