@@ -22,6 +22,7 @@ metric 쪽 수신·방화벽·대시보드와 Argo CD 애드온 범위(namespace
 | `kube-state-metrics` | `kube-state-metrics.monitoring.svc:8080` | 파드 상태·재시작, Deployment·HPA replica, HPA가 보는 CPU 사용률 |
 | `kubelet-cadvisor` | 노드마다 kubelet `:10250/metrics/cadvisor` (HTTPS, 파드 CA로 검증) | 파드·컨테이너 CPU, 메모리(working set), CPU 제한(throttling), 네트워크. 보관량 때문에 이 6종만 보낸다 |
 | `orbit-server` | namespace `ota`의 `app=orbit-server` 파드 `http`(8080) `/actuator/prometheus` | API별 요청 수·응답 시간, JVM, DB 커넥션 풀. `/actuator`는 Ingress로 내보내지 않는다([ota.md](ota.md)) |
+| `cdn-edge` | namespace `cdn`의 `app=cdn-edge` 파드 `metrics`(9113, exporter 사이드카) | Edge nginx 연결 수·요청 수(stub_status). 라벨 `edge_id`. 캐시 HIT·MISS와 응답 코드는 접근 로그(efk)로 본다([cdn.md](cdn.md)) |
 | `traefik` | namespace `kube-system`의 Traefik 파드 `metrics` 포트 | 클러스터 입구 라우트별 요청 수·상태 코드·응답 시간 |
 
 - 파드가 클러스터 밖으로 나갈 때 출발지는 노드 주소로 바뀐다(Cilium 기본). metric 방화벽은 클러스터 VM 12대의 9090만 받는다.

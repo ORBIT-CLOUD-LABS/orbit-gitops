@@ -40,7 +40,7 @@ GitHub `orbit` 팀 로그인은 rp-core가 이 이름에만 건다(orbit-infrast
 
 Edge 주소는 이름 하나(`cdn.orbit-labs.space`)에 Edge마다 경로를 나눈다. rp-core·rp-cdn이 이 이름 하나만 받기 때문이다.
 서버는 URL 서명에 Edge 주소를 넣지 않고 Origin 경로(`/firmware/...`)만 넣어, 같은 서명이 모든 Edge에서 통한다(예비 URL).
-그래서 CDN 클러스터는 `/seoul` 같은 앞 경로를 떼고(StripPrefix) Edge nginx에 넘겨야 `secure_link` 검증이 맞는다.
+그래서 Edge nginx는 `/seoul` 같은 앞 경로를 떼고 `secure_link`를 검증한다. Traefik은 앞 경로를 그대로 넘긴다([cdn.md](cdn.md)).
 Edge를 바꾸면 CDN 쪽 Edge 선언도 함께 고친다.
 
 노드 역할 라벨로 노드를 고르지 않는다. 클러스터 VM 3대가 모두 server라 hostname 기준으로 고르게 나눈다.
