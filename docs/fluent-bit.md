@@ -32,6 +32,8 @@ log VM의 Elasticsearch로 보낸다. 저장·보관·화면(Kibana)은 log VM�
 
 - 쓰기 계정은 문서 생성(`create`)만 할 수 있다. `Generate_ID On`이라 같은 로그를 다시 보내도 같은 ID가 되어 409로 끝나고 중복 저장되지 않는다.
   ID는 레코드 전체로 만들어지므로, 입력에서 파일 위치(`offset`)를 붙여 같은 ms에 같은 내용이 반복된 줄도 서로 다른 문서로 저장한다.
+- `_bulk` 응답은 크기 제한 없이 끝까지 읽는다(`Buffer_Size False`). 응답에는 레코드마다 결과가 들어가 청크(약 2MB)에 비례해 커진다.
+  기본 512KB로 두면 큰 청크의 응답을 다 읽지 못해 실패로 처리하고, 다시 보내도 같은 청크라 응답 크기가 줄지 않아 끝없이 재시도된다([#82](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/82)).
 - ExternalSecret과 DaemonSet은 같은 Application에서 순서 없이 만들어진다. Secret이 생기기 전에는 Pod가 `CreateContainerConfigError`로 기다리다가 kubelet 재시도로 스스로 뜬다.
   sync-wave로 순서를 두면 ExternalSecret이 잠깐 Degraded일 때(Store 허용 namespace 반영 전 등) Sync 전체가 실패하고 같은 커밋으로는 다시 돌지 않아 두지 않았다.
 
@@ -78,8 +80,13 @@ sudo k3s kubectl -n argocd get application fluent-bit                       # Sy
 sudo k3s kubectl -n fluent-bit get externalsecret,daemonset,pod -o wide     # ExternalSecret Ready, 3/3
 sudo k3s kubectl -n fluent-bit get secret fluent-bit-elasticsearch \
   -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'           # 키 이름(password)만 출력
-sudo k3s kubectl -n fluent-bit logs ds/fluent-bit --tail=50 | grep -iE 'error|warn'
+# Pod마다 (logs ds/는 Pod 하나만 본다). 전송 실패는 warn으로만 남는다
+for p in $(sudo k3s kubectl -n fluent-bit get pod -o name); do
+  echo "== $p"; sudo k3s kubectl -n fluent-bit logs $p --tail=200 | grep -iE 'error|warn' | tail -3
+done
 ```
+
+- `failed to flush chunk ..., retry in N seconds`는 해당 청크를 나중에 다시 보낸다는 뜻이다. log VM이 정상인데 같은 경고가 계속 나면 원인 줄(`http_do=-1`, `cannot increase buffer` 등)을 함께 본다.
 
 - Pod Ready는 readiness probe(`/api/v2/health`, 포트 2020)가 통과했다는 뜻이다. `Health_Check On`이라 출력 오류·재시도가 쌓이면 Ready가 풀린다.
   그래서 log VM이 멈추면 Pod가 NotReady, `fluent-bit` Application이 Degraded가 된다. 전송이 막혔다는 신호로 쓰며, 로그는 버퍼에 쌓인다.
@@ -132,7 +139,16 @@ helm template fluent-bit fluent/fluent-bit --version <chart 버전> -n fluent-bi
 | `helm template` / `helm lint` (chart 0.58.4) | 성공. SA, ClusterRole, ClusterRoleBinding, ConfigMap, Service, DaemonSet |
 | `kubectl kustomize addons/fluent-bit/base`, `clusters/*/apps` | 성공 |
 | `kubeconform -strict -kubernetes-version 1.35.9` (datreeio CRDs-catalog 포함) | 전부 Valid, Skipped 0 |
-| 설정 문법 | 렌더된 `fluent-bit.conf`로 `fluent-bit:5.1.5`(같은 digest, amd64) `--dry-run` → `configuration test is successful` |
+| 설정 문법 | 렌더된 `fluent-bit.conf`로 `fluent-bit:5.1.5`(같은 digest, amd64) `--dry-run` → `configuration test is successful`. `Buffer_Size False` 추가 뒤 다시 실행해 같은 결과 |
 | CA | astra 원본과 SHA-256 같음. astra에서 이 CA로 `10.10.30.1:9200` 서버 인증서 검증 `Verify return code: 0 (ok)` |
 
-배포 후 확인(Pod 기동, Kibana 조회, log VM 중단 후 재전송)은 실행한 뒤 #79에 기록한다.
+## 배포 후 확인 (2026-12-04)
+
+| 항목 | 결과 |
+| --- | --- |
+| Application `fluent-bit`, `external-secrets-vault` | 4개 클러스터 모두 Synced / Healthy |
+| ExternalSecret `fluent-bit-elasticsearch` | 4개 클러스터 모두 `SecretSynced`, Ready True. Secret 키는 `password`만 |
+| DaemonSet | 클러스터마다 3/3, Pod 12개 1/1 Running, 재시작 0 |
+| 전송 | Pod 12개 중 7개에서 전송 실패 경고가 반복(`cannot increase buffer`·`http_do=-1`·`failed to flush chunk`를 합친 줄 수 57~540). ota-main-2에서 원인 줄 `cannot increase buffer: current=512000 requested=544768 max=512000` → `http_do=-1`을 확인. 첫 배포에서 노드에 남은 로그를 몰아 읽은 큰 청크의 응답이 기본 응답 버퍼(512KB)를 넘었다. `Buffer_Size False`로 고친다([#82](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/82)) |
+
+#82 배포 뒤 경고 해소, Kibana 조회, log VM 중단 후 재전송은 실행한 뒤 기록한다.
