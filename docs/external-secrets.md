@@ -54,8 +54,10 @@ GHCR의 v2.14.0 manifest digest를 조회했으며 linux/amd64와 linux/arm64가
 
 namespace 생성과 AppProject 대상 허용은 orbit-infrastructure에서 관리한다.
 로컬 infrastructure 코드의 `argocd_addons_namespaces`에 `external-secrets`와
-`fluent-bit`가 포함된 것을 확인했다. 운영 적용 여부는 배포 전에 별도로 확인한다.
-ClusterSecretStore를 추가할 때에도 `fluent-bit`를 사용 허용 namespace에 명시한다.
+`fluent-bit`가 포함된 것을 확인했다. 2026-12-04에 4개 클러스터 모두 `fluent-bit` namespace가
+있는 것을 확인했다.
+Store 사용 허용 namespace에 `fluent-bit`는 아직 없다. Fluent Bit 배포([#79](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/79))에서
+4개 클러스터 overlay(`addons/external-secrets/<클러스터>`)에 함께 추가한다.
 
 ## 렌더링 확인 (2026-11-10)
 
