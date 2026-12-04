@@ -78,6 +78,25 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_pod_name]
         target_label: pod
 
+  # 로그 수집 Fluent Bit (노드마다 1개, docs/fluent-bit.md). 입력·출력별 처리량, 재시도·오류, 파일 버퍼 청크.
+  # 파드당 약 90개 시계열이라 고르지 않고 모두 보낸다. 전송이 막혀도 파드는 Ready일 수 있어 이 지표로 본다
+  - job_name: fluent-bit
+    metrics_path: /api/v2/metrics/prometheus
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: [fluent-bit]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name, __meta_kubernetes_pod_container_port_name]
+        regex: fluent-bit;http
+        action: keep
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_pod_node_name]
+        target_label: node
+
 # metric VM(관측 구역, 10.10.30.2)의 Prometheus. 클러스터 VM에서 관측 구역으로는 방화벽 없이 바로 간다
 # 기본 형식(prometheus.WriteRequest)으로 보내므로 metric의 Prometheus 2.45가 받는다
 remote_write:
