@@ -14,7 +14,7 @@ resources:
 images:
   - name: ghcr.io/orbit-cloud-labs/orbit-cdn-edge
     newTag: "1.0.0"
-    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    digest: sha256:354cb4c9aa4995f557d9f1fdd7cb37eb42eb3ef5cc0643149ee9355d5ea09329
 
 # 설정이 바뀌면 이름 끝 hash가 바뀌어 Pod가 새로 뜬다.
 # 지난 hash의 ConfigMap은 Prune이 꺼져 있어 남는데, 그것 때문에 OutOfSync가 되지 않도록 IgnoreExtraneous를 붙인다
