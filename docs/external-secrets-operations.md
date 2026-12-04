@@ -10,8 +10,8 @@
 
 1. infrastructure에서 Argo CD, root, AppProject와 `external-secrets`·`fluent-bit`
    namespace가 운영에 적용되어 있는지 확인한다. 새 namespace를 GitOps에서 만들지 않는다.
-2. Vault가 unseal되어 있고 워커에서 `vault.orbit-labs.space:8200`(`10.10.0.1`), Vault에서 k3s API
-   `10.0.0.200:6443`으로 접속 가능해야 한다. Kubernetes 인증의 CA는 현재 클러스터
+2. Vault가 unseal되어 있고 노드에서 `vault.orbit-labs.space:8200`(`10.10.0.1`), Vault에서 그 클러스터 API
+   VIP `10.10.<구역>.100:6443`으로 접속 가능해야 한다. Kubernetes 인증의 CA는 현재 클러스터
    CA여야 하고, `eso` 역할의 SA·namespace·audience가 선언과 같아야 한다.
 3. 권한 있는 운영자가 Vault `secret/orbit/k3s/fluent-bit`의 `password` 존재를
    확인한다. 값을 출력하거나 Git·Issue·PR·채팅·로그에 복사하지 않는다.
@@ -39,7 +39,7 @@ kubectl kustomize addons/fluent-bit/base | kubectl apply --dry-run=server -f -
 | Argo CD `ComparisonError` | 저장소 URL·`main` 경로·chart 버전·렌더링 오류 |
 | `resource ... is not permitted` | infrastructure AppProject의 namespace·리소스 허용 범위 |
 | CRD 없음 / webhook 접속 실패 | ESO Application Sync, CRD Established, webhook rollout과 Service endpoints |
-| Store `Ready=False`, TLS 오류 | 공개 CA, Vault 서버 인증서 SAN·유효 기간, 워커→Vault 연결 |
+| Store `Ready=False`, TLS 오류 | 공개 CA, Vault 서버 인증서 SAN·유효 기간, 노드→Vault 연결 |
 | Vault 로그인 거부 | `eso` 역할, SA·namespace·audience, TokenRequest와 TokenReview 권한, Vault의 k3s CA |
 | Store Ready인데 ExternalSecret 오류 | Store 사용 namespace, Vault 경로·property, `eso-orbit` 읽기 정책 |
 | Secret 갱신 후 Fluent Bit 인증 실패 | Elasticsearch의 실제 계정 비밀번호와 Vault 값 일치 여부, 기존 파드 재시작 여부 |
