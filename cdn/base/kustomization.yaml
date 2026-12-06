@@ -31,3 +31,5 @@ configMapGenerator:
       # 버전마다 경로가 달라 내용이 바뀌지 않는다. 오래 요청이 없으면 지우고, 같은 경로를 덮어썼을 때는 퍼지로 지운다
       - CACHE_INACTIVE=7d
       - CACHE_VALID=7d
+      # 다운로드 차단 목록. Edge가 5초마다 서버에서 받는다 (토큰은 external-secret.yaml의 CDN_EDGE_TOKEN)
+      - EDGE_BLOCKLIST_URL=https://ota.orbit-labs.space/api/v1/internal/cdn/blocklist

@@ -18,6 +18,8 @@ rp-ota는 Main이 응답하지 않을 때만 Sub로 넘긴다. 두 클러스터�
 
 Ingress는 Host `ota.orbit-labs.space`의 `/api`만 받는다. `/actuator`(health, prometheus)는 인증 없이 열려 있어 클러스터 밖으로 내보내지 않는다.
 
+CDN Edge 내부 API(`/api/v1/internal/cdn`, Prefix)는 Ingress에서 전용 Service `orbit-server-cdn-internal`(대상은 같은 Pod)로 보낸다. Edge가 5초마다 차단 목록을 받아 가는 요청을 Traefik 지표의 서비스 이름(`ota-orbit-server-cdn-internal-http@kubernetes`)으로 골라 Grafana 입구 요청에서 뺀다.
+
 캠페인 대시보드는 Host `campaign.orbit-labs.space`로 받는다(`visualization-ingress.yaml`). `/api`는 orbit-server로, 나머지는 Service `orbit-visualization:8080`(nginx 정적 파일)로 보낸다. 같은 이름이라 브라우저가 CORS 없이 API를 부른다.
 GitHub `orbit` 팀 로그인은 rp-core가 이 이름에만 건다(orbit-infrastructure `docs/reverse-proxy.md`). 차량이 쓰는 `ota` 이름에는 로그인이 없다.
 
@@ -61,6 +63,7 @@ ExternalSecret `orbit-server-secret`이 아래 키를 읽는다. 키가 하나�
 | | `ADMIN_TOKEN` | `ADMIN_TOKEN` |
 | `secret/orbit/k3s/cdn-url-signing` | `CDN_URL_SIGNING_KEY_ID` | `CDN_URL_SIGNING_KEY_ID` |
 | | `CDN_URL_SIGNING_SECRET` | `CDN_URL_SIGNING_SECRET` |
+| `secret/orbit/k3s/cdn-edge` | `CDN_EDGE_TOKEN` | `CDN_EDGE_TOKEN` (CDN Edge가 차단 목록을 부를 때 보내는 토큰, Edge와 같은 값) |
 
 Vault 키 이름은 환경 변수 이름과 같은 대문자로 둔다.
 

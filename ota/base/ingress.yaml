@@ -11,6 +11,14 @@ spec:
     - host: ota.orbit-labs.space
       http:
         paths:
+          # CDN Edge 내부 API는 전용 Service로 보낸다(지표에서 따로 세려고). Traefik은 규칙이 긴 쪽을 먼저 맞춘다
+          - path: /api/v1/internal/cdn
+            pathType: Prefix
+            backend:
+              service:
+                name: orbit-server-cdn-internal
+                port:
+                  name: http
           # API만 내보낸다. /actuator(health, prometheus)는 인증 없이 열려 있어 클러스터 안에서만 쓴다
           - path: /api
             pathType: Prefix

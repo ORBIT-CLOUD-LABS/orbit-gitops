@@ -33,12 +33,21 @@ CDN Main·Sub 클러스터의 Edge 선언. 이미지와 nginx 설정은 [orbit-c
 | 이미지 | `ghcr.io/orbit-cloud-labs/orbit-cdn-edge:<버전>@sha256:…`. 첫 릴리스만 손으로, 그 뒤는 릴리스 봇 배포 PR | `cdn/base/kustomization.yaml` |
 | 서명 키 | `CDN_URL_SIGNING_KEY_ID`, `CDN_URL_SIGNING_SECRET` (서버와 같은 값) | Vault `secret/orbit/k3s/cdn-url-signing` |
 | Origin 엔드포인트 | `ORIGIN_ENDPOINT` (서버와 같은 S3 인터페이스 엔드포인트, path-style) | Vault `secret/orbit/k3s/orbit-server` |
+| 차단 목록 | `EDGE_BLOCKLIST_URL=https://ota.orbit-labs.space/api/v1/internal/cdn/blocklist` | ConfigMap `cdn-edge-config` |
+| 차단 목록 토큰 | `CDN_EDGE_TOKEN` (서버와 같은 값, 32자 이상) | Vault `secret/orbit/k3s/cdn-edge` |
 | 버킷, 캐시 | `ORIGIN_BUCKET=orbit-firmware-origin-prod`, `CACHE_MAX_SIZE=5g`, `CACHE_INACTIVE=7d`, `CACHE_VALID=7d` | ConfigMap `cdn-edge-config` |
 | 캐시 디스크 | `emptyDir` `sizeLimit: 6Gi`. Pod가 다시 뜨면 비어서 시작 | `cdn/base/edge-seoul.yaml` |
 | 자원 (처음 값) | edge 100m~1 CPU, 128~256Mi. exporter 10~100m, 16~64Mi | 같은 파일 |
 | 실행 | root 아님(101), 루트 파일시스템 읽기 전용, 종료 대기 300초(받던 다운로드를 마침) | 같은 파일 |
 
 Secret 값이 바뀌어도 Pod는 다시 뜨지 않는다. 바꾼 뒤 `kubectl -n cdn rollout restart deploy/edge-seoul`.
+
+## 다운로드 차단
+
+- Edge가 5초마다 서버의 `GET /api/v1/internal/cdn/blocklist`를 `X-Cdn-Token`으로 부르고, 받은 경로를 `410`(`reason: revoked`)으로 막는다.
+- 서버는 배포 중(ACTIVE)인 캠페인이 하나도 없는 파일의 경로를 준다. 캠페인을 멈추면 5초 안에 막히고, 재개하면 풀린다.
+- 서버를 부르지 못하면 마지막으로 받은 목록을 그대로 쓴다. 동기화 결과는 Edge 표준 오류의 `"event":"blocklist_sync"` 줄로 본다.
+- CDN 클러스터에서 `ota.orbit-labs.space`(서비스 입구 443)로 가는 길은 fw가 연다(orbit-infrastructure `docs/fw.md`).
 
 ## 관측
 
