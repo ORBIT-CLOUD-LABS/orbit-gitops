@@ -1,0 +1,36 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: orbit-server-swagger
+  annotations:
+    # TLS와 GitHub 팀 로그인은 rp-core가 맡고 rp-ota가 HTTP로 넘긴다. Traefik HTTP 입구(NodePort 30080)에만 붙인다
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+spec:
+  ingressClassName: traefik
+  rules:
+    # orbit-server API 문서(Swagger UI). 문서 경로는 이 이름에서만 연다.
+    # Try it out이 같은 이름의 /api를 불러 CORS가 필요 없다. /actuator는 열지 않는다
+    - host: swagger.orbit-labs.space
+      http:
+        paths:
+          - path: /swagger-ui
+            pathType: Prefix
+            backend:
+              service:
+                name: orbit-server
+                port:
+                  name: http
+          - path: /v3/api-docs
+            pathType: Prefix
+            backend:
+              service:
+                name: orbit-server
+                port:
+                  name: http
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: orbit-server
+                port:
+                  name: http
