@@ -7,6 +7,7 @@ OTA Main(`ota-main`)과 OTA Sub(`ota-sub`) 클러스터에 orbit-server와 캠�
 ota/
 ├── base/   Deployment, Service, Ingress, ConfigMap, ExternalSecret, HPA (namespace ota)
 │           visualization-*.yaml: 캠페인 대시보드 Deployment, Service, Ingress
+│           swagger-ingress.yaml: API 문서(Swagger UI) Ingress
 ├── main/   ota-main. base + PDB
 └── sub/    ota-sub. base + HPA 최소 1대, 대시보드 1대
 ```
@@ -22,6 +23,11 @@ CDN Edge 내부 API(`/api/v1/internal/cdn`, Prefix)는 Ingress에서 전용 Serv
 
 캠페인 대시보드는 Host `campaign.orbit-labs.space`로 받는다(`visualization-ingress.yaml`). `/api`는 orbit-server로, 나머지는 Service `orbit-visualization:8080`(nginx 정적 파일)로 보낸다. 같은 이름이라 브라우저가 CORS 없이 API를 부른다.
 GitHub `orbit` 팀 로그인은 rp-core가 이 이름에만 건다(orbit-infrastructure `docs/reverse-proxy.md`). 차량이 쓰는 `ota` 이름에는 로그인이 없다.
+
+API 문서(Swagger UI)는 Host `swagger.orbit-labs.space`로 받는다(`swagger-ingress.yaml`). `/swagger-ui`, `/v3/api-docs`, `/api`만 orbit-server로 보내고 `/actuator`는 열지 않는다.
+springdoc은 서버 기본값이 꺼짐이라 ConfigMap의 `SPRINGDOC_API_DOCS_ENABLED`, `SPRINGDOC_SWAGGERUI_ENABLED`로 켠다. `ota`·`campaign` Ingress에는 문서 경로가 없어 이 이름에서만 열린다.
+Try it out은 같은 이름의 `/api`를 불러 CORS가 필요 없다. 관리자 API는 Authorize에 관리자 토큰을 넣어야 한다.
+GitHub `orbit` 팀 로그인과 `/`에서 `/swagger-ui/index.html`로 넘기는 것은 rp-core가 맡는다.
 
 ## 값과 근거
 
