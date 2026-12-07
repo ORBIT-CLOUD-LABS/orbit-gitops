@@ -28,3 +28,31 @@ spec:
                 name: edge-seoul
                 port:
                   name: http
+          - path: /daejeon/healthz
+            pathType: Exact
+            backend:
+              service:
+                name: edge-daejeon-health
+                port:
+                  name: http
+          - path: /daejeon
+            pathType: Prefix
+            backend:
+              service:
+                name: edge-daejeon
+                port:
+                  name: http
+          - path: /busan/healthz
+            pathType: Exact
+            backend:
+              service:
+                name: edge-busan-health
+                port:
+                  name: http
+          - path: /busan
+            pathType: Prefix
+            backend:
+              service:
+                name: edge-busan
+                port:
+                  name: http

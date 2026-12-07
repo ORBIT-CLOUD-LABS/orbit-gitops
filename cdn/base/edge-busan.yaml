@@ -1,0 +1,160 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge-busan
+spec:
+  # replicas는 overlay가 정한다 (Main: 고정 수, Sub: HPA)
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: cdn-edge
+      edge: edge-busan
+  template:
+    metadata:
+      labels:
+        app: cdn-edge
+        edge: edge-busan
+    spec:
+      automountServiceAccountToken: false
+      # nginx는 SIGQUIT(이미지 STOPSIGNAL)로 받던 다운로드를 마치고 내려간다. 1GB를 받는 시간보다 넉넉히 둔다
+      terminationGracePeriodSeconds: 300
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101   # 이미지의 nginx 사용자
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: cdn-edge
+              edge: edge-busan
+      containers:
+        - name: edge
+          # tag와 digest는 kustomization.yaml의 images 항목이 정한다 (릴리스가 바꾸는 곳은 그 항목 하나)
+          image: ghcr.io/orbit-cloud-labs/orbit-cdn-edge
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # ota/base/cdn-edges.yaml의 id와 base-url 끝 경로
+            - name: EDGE_ID
+              value: edge-busan
+            - name: EDGE_PATH
+              value: busan
+          envFrom:
+            - configMapRef:
+                name: cdn-edge-config
+            - secretRef:
+                name: cdn-edge-secret
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            # 처음 값. 1단계에서 실측해 고친다. 캐시 디스크는 emptyDir sizeLimit으로 묶는다
+            requests:
+              cpu: 100m
+              memory: 128Mi
+              ephemeral-storage: 1Gi
+            limits:
+              cpu: 1000m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /busan/healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /busan/healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          lifecycle:
+            # Service에서 빠지는 동안 들어오는 요청을 받도록 종료를 잠시 늦춘다
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 5"]
+          volumeMounts:
+            # 루트 파일시스템이 읽기 전용이라 쓰는 곳만 따로 둔다
+            - name: cache
+              mountPath: /var/cache/nginx
+            - name: conf
+              mountPath: /etc/nginx/conf.d
+            - name: tmp
+              mountPath: /tmp
+        # stub_status(127.0.0.1:8081)를 Prometheus 지표로 바꾼다. 클러스터 Prometheus agent가 9113을 읽는다
+        - name: exporter
+          image: nginx/nginx-prometheus-exporter:1.5.3@sha256:85666e7fde7e253f1c6d978f9a961245df4c9cdb7677e1866d9bb28e8f9ee41d
+          args:
+            - --nginx.scrape-uri=http://127.0.0.1:8081/stub_status
+          ports:
+            - name: metrics
+              containerPort: 9113
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      volumes:
+        - name: cache
+          emptyDir:
+            sizeLimit: 6Gi
+        - name: conf
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-busan
+spec:
+  # 클러스터 밖에서는 Traefik(Ingress)으로만 들어온다
+  type: ClusterIP
+  selector:
+    app: cdn-edge
+    edge: edge-busan
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# 헬스체크 전용 Service. 대상은 위와 같다. OTA 서버가 10초마다 부르는 /busan/healthz를 이 Service로 받아
+# Traefik 지표(traefik_service_requests_total)에서 서비스 이름으로 골라 대시보드 입구 요청에서 뺀다 (orbit-infrastructure docs/lgtm.md)
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-busan-health
+spec:
+  type: ClusterIP
+  selector:
+    app: cdn-edge
+    edge: edge-busan
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
