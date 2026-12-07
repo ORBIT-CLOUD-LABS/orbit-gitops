@@ -76,6 +76,64 @@ daemonSetVolumeMounts:
   - name: buffer
     mountPath: /var/fluent-bit
 
+# CDN Edge Nginx 로그(namespace cdn의 edge 컨테이너)를 efk 템플릿 필드로 바꾼다 (orbit-cdn-edge nginx/nginx.conf).
+# 접근 로그 JSON의 필드는 모두 parsed.nginx.* 아래로 옮기고, 빈 값과 "-"는 넣지 않는다(빈 문자열도 집계에 값으로 잡힌다).
+# time(로그 시각과 같음)과 pod(kubernetes.pod_name과 같음)는 버린다. message에는 원문을 그대로 둔다.
+# level: 접근 로그는 상태 코드(5xx error, 4xx warn, 나머지 info), 오류 로그는 Nginx 레벨(warn, error 이상은 error).
+# chart가 값을 tpl로 처리하므로 스크립트에 중괄호 두 개를 연달아 쓰지 않는다
+luaScripts:
+  edge_nginx.lua: |
+    local access_keys = {
+      "edge_id", "remote_addr", "forwarded_for", "method", "path", "kid", "range",
+      "status", "reason", "cache", "upstream_status", "upstream_response_time",
+      "request_time", "bytes", "user_agent",
+    }
+    local error_levels = {
+      debug = "debug", info = "info", notice = "info", warn = "warn",
+      error = "error", crit = "error", alert = "error", emerg = "error",
+    }
+
+    function edge_nginx(tag, timestamp, record)
+      local nginx = {}
+      local found = false
+      for _, key in ipairs(access_keys) do
+        local value = record[key]
+        if value ~= nil then
+          record[key] = nil
+          found = true
+          if value ~= "" and value ~= "-" then
+            nginx[key] = value
+          end
+        end
+      end
+
+      if found then
+        record["time"] = nil
+        record["pod"] = nil
+        record["parsed"] = { nginx = nginx }
+        local status = tonumber(nginx["status"])
+        if status == nil then
+          record["level"] = "info"
+        elseif status >= 500 then
+          record["level"] = "error"
+        elseif status >= 400 then
+          record["level"] = "warn"
+        else
+          record["level"] = "info"
+        end
+        return 2, timestamp, record
+      end
+
+      local nginx_level = record["nginx_level"]
+      if nginx_level ~= nil then
+        record["nginx_level"] = nil
+        record["level"] = error_levels[nginx_level] or "info"
+        return 2, timestamp, record
+      end
+
+      return 0, timestamp, record
+    end
+
 # classic 설정은 줄 맨 앞의 #만 주석으로 본다. 값 뒤에 설명을 붙이지 않는다
 config:
   # storage.max_chunks_up: 메모리에 올리는 청크 수(청크 약 2MB). 기본 128이면 재전송 때 256Mi 상한을 넘을 수 있다
@@ -134,6 +192,7 @@ config:
 
   # 필드는 efk.md 필드 표를 따른다 (log → message, host.name은 노드 이름, cluster는 클러스터 이름)
   # Buffer_Size 0: API 서버의 Pod 응답 크기 제한 없음. 기본 32k를 넘는 Pod(Cilium 등)는 메타데이터 없이 보내진다
+  # CDN Edge(namespace cdn의 edge 컨테이너)만 파서로 풀고 Lua로 parsed.nginx.*·level을 정한다(위 luaScripts). 다른 Pod와 exporter 사이드카는 그대로다
   # journald는 호스트 Fluent Bit(orbit-infrastructure roles/fluent_bit)과 같게 처리한다: 커널은 PRIORITY 4 이하만,
   # 필드를 efk 템플릿 이름으로 바꾸고 템플릿에 있는 필드만 남긴다(_PID, _CMDLINE 등은 버림)
   filters: |
@@ -150,6 +209,19 @@ config:
         Rename log message
         Add host.name ${NODE_NAME}
         Add cluster ${CLUSTER_NAME}
+    [FILTER]
+        Name parser
+        Match_Regex ^kube\.var\.log\.containers\..+_cdn_edge-[0-9a-f]+\.log$
+        Key_Name message
+        Parser edge_access
+        Parser nginx_error
+        Reserve_Data On
+        Preserve_Key On
+    [FILTER]
+        Name lua
+        Match_Regex ^kube\.var\.log\.containers\..+_cdn_edge-[0-9a-f]+\.log$
+        script /fluent-bit/scripts/edge_nginx.lua
+        call edge_nginx
     [FILTER]
         Name grep
         Match node.journal
@@ -221,3 +293,14 @@ config:
         Buffer_Size False
         Retry_Limit no_limits
         storage.total_limit_size 256M
+
+  # CDN Edge 파서 (filters의 parser 필터가 순서대로 시도). 시각은 cri 로그 시각을 그대로 쓴다
+  # edge_access: 접근 로그 JSON(log_format edge). nginx_error: 오류 로그 "2026/12/04 08:00:00 [warn] 1#1: ..."에서 레벨만 꺼낸다
+  customParsers: |
+    [PARSER]
+        Name edge_access
+        Format json
+    [PARSER]
+        Name nginx_error
+        Format regex
+        Regex ^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} \[(?<nginx_level>[a-z]+)\]
