@@ -6,24 +6,24 @@ CDN Main·Sub 클러스터의 Edge 선언. 이미지와 nginx 설정은 [orbit-c
 
 | 위치 | 내용 |
 | --- | --- |
-| `cdn/base` | Edge Deployment·Service(지금은 서울), Ingress, ExternalSecret, 설정(ConfigMap), 이미지 줄 |
-| `cdn/main` | CDN Main. 서울 replica 1 (첫 단계) |
+| `cdn/base` | Edge Deployment·Service(서울·대전·부산), Ingress, ExternalSecret, 설정(ConfigMap), 이미지 줄 |
+| `cdn/main` | CDN Main. Edge마다 replica 1 |
 | `clusters/cdn-main/apps/cdn-edge.yaml` | Argo CD Application `cdn-edge` → `cdn/main`, namespace `cdn` |
 
 - Edge 하나 = Deployment·Service 하나(`edge-<지역>`). 이름과 앞 경로는 `ota/base/cdn-edges.yaml`의 `id`·`base-url`과 같아야 한다.
-- 대전·부산과 CDN Sub(`cdn/sub`, replica 1 + HPA)는 서울 확인 뒤 더한다.
+- CDN Sub(`cdn/sub`, replica 1 + HPA)는 나중에 더한다.
 
 ## 요청 경로
 
 ```
 차량 ─▶ rp-core(TLS) ─▶ rp-cdn ─▶ CDN Main Traefik :30080 (Main이 응답하지 않으면 CDN Sub)
-      ─▶ Ingress cdn.orbit-labs.space /seoul ─▶ Service edge-seoul ─▶ Edge nginx :8080
+      ─▶ Ingress cdn.orbit-labs.space /<seoul|daejeon|busan> ─▶ Service edge-<지역> ─▶ Edge nginx :8080
 ```
 
 - Traefik은 앞 경로(`/seoul`)를 떼지 않는다. Edge nginx가 떼고 URL 서명을 검증한다.
   Argo CD 업무 프로젝트(`orbit-k3s-workloads`)가 Traefik CRD(Middleware)를 허용하지 않아서다.
 - Ingress `Prefix`는 경로 단위로 맞추므로 `/seoul-other`는 `/seoul`에 걸리지 않는다.
-- OTA 서버 헬스체크는 `https://cdn.orbit-labs.space/seoul/healthz`, Pod readiness·liveness는 `/seoul/healthz`.
+- OTA 서버 헬스체크는 `https://cdn.orbit-labs.space/<지역>/healthz`, Pod readiness·liveness는 `/<지역>/healthz`.
 - 헬스체크 경로(`/seoul/healthz`, Exact)는 Ingress에서 전용 Service `edge-seoul-health`(대상은 같은 Pod)로 보낸다. Traefik 지표의 서비스 이름(`cdn-edge-seoul-health-http@kubernetes`)으로 골라 Grafana 입구 요청에서 뺀다. Edge를 더하면 `edge-<이름>-health` Service와 경로를 같이 둔다.
 
 ## 값
@@ -36,11 +36,11 @@ CDN Main·Sub 클러스터의 Edge 선언. 이미지와 nginx 설정은 [orbit-c
 | 차단 목록 | `EDGE_BLOCKLIST_URL=https://ota.orbit-labs.space/api/v1/internal/cdn/blocklist` | ConfigMap `cdn-edge-config` |
 | 차단 목록 토큰 | `CDN_EDGE_TOKEN` (서버와 같은 값, 32자 이상) | Vault `secret/orbit/k3s/cdn-edge` |
 | 버킷, 캐시 | `ORIGIN_BUCKET=orbit-firmware-origin-prod`, `CACHE_MAX_SIZE=5g`, `CACHE_INACTIVE=7d`, `CACHE_VALID=7d` | ConfigMap `cdn-edge-config` |
-| 캐시 디스크 | `emptyDir` `sizeLimit: 6Gi`. Pod가 다시 뜨면 비어서 시작 | `cdn/base/edge-seoul.yaml` |
+| 캐시 디스크 | `emptyDir` `sizeLimit: 6Gi`. Pod가 다시 뜨면 비어서 시작 | `cdn/base/edge-<지역>.yaml` |
 | 자원 (처음 값) | edge 100m~1 CPU, 128~256Mi. exporter 10~100m, 16~64Mi | 같은 파일 |
 | 실행 | root 아님(101), 루트 파일시스템 읽기 전용, 종료 대기 300초(받던 다운로드를 마침) | 같은 파일 |
 
-Secret 값이 바뀌어도 Pod는 다시 뜨지 않는다. 바꾼 뒤 `kubectl -n cdn rollout restart deploy/edge-seoul`.
+Secret 값이 바뀌어도 Pod는 다시 뜨지 않는다. 바꾼 뒤 `kubectl -n cdn rollout restart deploy` (namespace의 Edge 전부).
 
 ## 다운로드 차단
 
@@ -65,7 +65,7 @@ Secret 값이 바뀌어도 Pod는 다시 뜨지 않는다. 바꾼 뒤 `kubectl -
 
 ```bash
 kubectl -n cdn get deploy,pod,svc,ingress,externalsecret
-curl -s -o /dev/null -w '%{http_code}\n' https://cdn.orbit-labs.space/seoul/healthz        # 200
+for e in seoul daejeon busan; do curl -s -o /dev/null -w "$e %{http_code}\n" https://cdn.orbit-labs.space/$e/healthz; done   # 셋 다 200
 ```
 
 실제 매니페스트의 `downloadUrl`(서울)로 두 번 받아 `X-Cache-Status`가 `MISS` → `HIT`, 받은 파일 sha256이 매니페스트 값과 같은지 본다.
