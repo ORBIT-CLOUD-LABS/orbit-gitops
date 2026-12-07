@@ -1,7 +1,7 @@
 # 클러스터 로그 수집 (Fluent Bit)
 
 작업: [#79](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/79). 재설계 전 단일 클러스터 기준 [#46](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/46)을 대체한다.
-노드 journald·Kubernetes 이벤트·`cluster` 필드: [#88](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/88).
+노드 journald·Kubernetes 이벤트·`cluster` 필드: [#88](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/88). CDN Edge Nginx 파싱: [#89](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/89).
 
 클러스터 4개(`ota-main`, `ota-sub`, `cdn-main`, `cdn-sub`)에서 Fluent Bit이 로그를 log VM의 Elasticsearch로 보낸다.
 노드마다 DaemonSet(`fluent-bit`)이 Pod 로그와 노드 journald를, 클러스터마다 Deployment 1개(`fluent-bit-events`)가 Kubernetes 이벤트를 보낸다. 저장·보관·화면(Kibana)은 log VM이 맡고, 클러스터 안에는 로그를 저장하지 않는다.
@@ -43,6 +43,7 @@
 | 출처 | 수집 | 비고 |
 | --- | --- | --- |
 | Pod 로그 → `orbit-k8s` | `/var/log/containers/*.log` 전체 namespace (cri 형식) | `fluent-bit` namespace(자기 로그)는 뺀다. 출력 오류가 다시 수집돼 늘어나는 것을 막는다 |
+| CDN Edge Nginx (Pod 로그 중) | namespace `cdn`의 `edge` 컨테이너만 파싱. 접근 로그(stdout JSON)와 오류 로그(stderr) | [CDN Edge 로그](#cdn-edge-로그). `exporter` 사이드카와 다른 Pod는 파싱하지 않는다 |
 | 노드 journald → `orbit-host` | `/var/log/journal`. unit `k3s`, `keepalived`(API VIP), `ssh`, `prometheus-node-exporter`, 식별자 `sshd`·`sudo`, 커널 warning(PRIORITY 4) 이상 | 호스트 Fluent Bit(orbit-infrastructure `roles/fluent_bit`)과 같은 방식. 처음 시작할 때 이전 기록은 읽지 않는다 |
 | Kubernetes 이벤트 → `orbit-k8s` | API 서버 watch (`kubernetes_events`) | 최근 1시간(`kube_retention_time`)보다 오래된 이벤트는 읽지 않는다 |
 
@@ -57,15 +58,36 @@
 | `kubernetes.namespace_name`, `pod_name`, `container_name`, `host`, `labels` | kubernetes 필터가 붙인다. annotation은 붙이지 않는다. 이벤트는 `namespace_name`만 |
 | `systemd.unit`, `syslog.identifier`, `syslog.priority` | journald `_SYSTEMD_UNIT`, `SYSLOG_IDENTIFIER`, `PRIORITY` |
 | `kubernetes.event.reason`, `type`, `count`, `involved_object.kind`·`name`, `reporting_component` | 이벤트. `reporting_component`는 `reportingComponent`, 비어 있으면 `source.component` |
+| `parsed.nginx.*`, `level` | CDN Edge Nginx. [CDN Edge 로그](#cdn-edge-로그) |
 
 인덱스 템플릿이 `dynamic: false`라 위 필드만 검색·집계할 수 있고, 나머지는 `_source`에만 남는다.
 journald와 이벤트는 템플릿에 있는 필드만 남기고 보낸다(`_PID`, `managedFields` 등은 버림).
-`cluster`·`kubernetes.event.*`는 템플릿 변경(orbit-infrastructure#147) 뒤 만들어진 인덱스(`*-2026.12.05`)부터 검색된다.
+`cluster`·`kubernetes.event.*`·`parsed.nginx.*`(#89에서 추가한 6개 포함)는 템플릿 변경(orbit-infrastructure#147, #153) 뒤 만들어진 인덱스(`*-2026.12.05`)부터 검색된다.
 
 아직 수집하지 않는 것 (후속 이슈):
 
-- Nginx·서버 로그 파싱(`parsed.*`, `level`) ([#89](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/89))
+- 서버 로그 파싱(`parsed.server.*`, `level`). 필드를 정한 뒤 템플릿과 함께 추가한다
 - Fluent Bit 알림. 지표는 수집하지만([지표](#지표)) 클러스터 Prometheus는 agent라 규칙을 평가하지 못하고, metric VM Alertmanager에 채널·규칙이 아직 없다(orbit-infrastructure)
+
+## CDN Edge 로그
+
+orbit-cdn-edge `nginx/nginx.conf`의 접근 로그(`log_format edge escape=json`, stdout)와 오류 로그(`error_log /dev/stderr warn`)를
+`values.yaml`의 파서(`edge_access`, `nginx_error`)와 Lua(`luaScripts.edge_nginx.lua`)로 바꾼다. 대상은 태그로 고른다(`*_cdn_edge-*.log`).
+
+| 필드 | 타입 | 내용 |
+| --- | --- | --- |
+| `parsed.nginx.status`, `bytes` | long | 상태 코드, 응답 본문 크기(`$body_bytes_sent`) |
+| `parsed.nginx.cache` | keyword | `$upstream_cache_status` (`HIT`, `MISS` 등). 캐시를 거치지 않은 요청은 없음 |
+| `parsed.nginx.reason` | keyword | 거부·실패 이유 (`signature`, `expired`, `unknown_kid`, `method`, `origin_not_found`). 정상 요청은 없음 |
+| `parsed.nginx.edge_id`, `method`, `path` | keyword | Edge ID, 요청 방식, 요청 경로(`$uri`) |
+| `parsed.nginx.request_time` | float | 요청 처리 시간(초) |
+| `parsed.nginx.upstream_status` | keyword | Origin 응답 코드. 재시도 때 `502, 200`처럼 한 문자열. 캐시 HIT는 없음 |
+| `level` | keyword | 접근 로그: 5xx `error`, 4xx `warn`, 나머지 `info`. 오류 로그: Nginx 레벨(`warn`, `error` 이상은 `error`) |
+
+- JSON의 나머지 필드(`remote_addr`, `forwarded_for`, `kid`, `range`, `upstream_response_time`, `user_agent`)도 `parsed.nginx.*`로 옮기지만 템플릿에 없어 `_source`에만 남는다.
+- 빈 값과 `-`는 필드를 넣지 않는다. 빈 문자열도 집계에 값으로 잡히기 때문이다. `time`(로그 시각과 같음), `pod`(`kubernetes.pod_name`과 같음)는 버린다.
+- `message`에는 원문을 그대로 둔다. 파서가 맞지 않는 줄(시작 메시지 등)은 그대로 보낸다.
+- `log_format`이 바뀌면(orbit-cdn-edge) Lua의 `access_keys` 목록과 템플릿(orbit-infrastructure `docs/efk.md`)을 함께 맞춘다.
 
 ## 버퍼와 읽기 위치
 
@@ -184,6 +206,7 @@ helm template fluent-bit fluent/fluent-bit --version <chart 버전> -n fluent-bi
 | 설정 문법 | 렌더된 `fluent-bit.conf`로 `fluent-bit:5.1.5`(같은 digest, amd64) `--dry-run` → `configuration test is successful`. `Buffer_Size False` 추가 뒤 다시 실행해 같은 결과 |
 | 지표 ([#87](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/87)) | 같은 이미지를 렌더된 설정으로 띄워(출력 Host만 `127.0.0.1`) `/api/v2/metrics/prometheus` 88줄·50종 확인. `prometheus.yml`은 같은 Prometheus 이미지(v3.13.5)에서 `promtool check config --agent` 성공 |
 | journald·이벤트·cluster ([#88](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/88)) | `kubectl kustomize addons/fluent-bit/<클러스터>`·`clusters/<클러스터>/apps` 성공(Application 경로가 각 overlay로 바뀜), `helm template`·`lint`·`kubeconform` 두 values 모두 성공, `--dry-run` 성공. 출력만 stdout으로 바꾼 사본으로 실행: Pod 로그에 `cluster`, 예시 journal 6건 중 대상 4건만(cron·커널 PRIORITY 6 버림) 템플릿 필드로, 예시 이벤트 2건이 `kubernetes.event.*`로(빈 `reportingComponent`는 `source.component`) 나옴. 지표 DaemonSet 116줄, 이벤트 93줄 |
+| CDN Edge 파싱 ([#89](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/89), 2026-12-07) | `helm template`·`lint`·`kubeconform` 성공(Lua ConfigMap 포함 7개), Lua 스크립트를 마운트한 `--dry-run` 성공. 예시 로그 실행: 200 HIT·403 `signature`·502 MISS(`upstream_status: "502, 502"`)가 `parsed.nginx.*`와 `level` info·warn·error로, 빈 값·`-`는 빠짐. 오류 로그 `[warn]`·`[error]`는 `level`만. 시작 메시지·`exporter` 로그·다른 namespace JSON은 그대로 |
 | CA | astra 원본과 SHA-256 같음. astra에서 이 CA로 `10.10.30.1:9200` 서버 인증서 검증 `Verify return code: 0 (ok)` |
 
 ## 배포 후 확인 (2026-12-04)

@@ -43,7 +43,14 @@ Secret 값이 바뀌어도 Pod는 다시 뜨지 않는다. 바꾼 뒤 `kubectl -
 ## 관측
 
 - 지표: exporter 사이드카(9113) → 클러스터 Prometheus agent job `cdn-edge` ([monitoring.md](monitoring.md)).
-- 접근 로그: Edge 표준 출력 JSON 한 줄(`edge_id`, `status`, `reason`, `cache`, `upstream_status`, `bytes` 등) → Fluent Bit(클러스터 DaemonSet) → efk `orbit-k8s-*`. 클러스터 Fluent Bit은 `Merge_Log Off`라 JSON이 `message` 문자열 한 칸으로 들어간다(필드로 나뉘지 않음).
+- 접근 로그: Edge 표준 출력 JSON 한 줄 → Fluent Bit(클러스터 DaemonSet) → efk `orbit-k8s-*`. Fluent Bit이 `parsed.nginx.*`(`status`, `cache`, `reason`, `edge_id`, `method`, `path`, `request_time`, `upstream_status`, `bytes`)와 `level`로 풀어 보낸다([fluent-bit.md](fluent-bit.md#cdn-edge-로그)). 원문은 `message`에 그대로 있다.
+- 오류 로그: Edge 표준 오류(Nginx `warn` 이상) → 같은 경로. `level`만 붙는다.
+- Kibana 데이터 뷰 `orbit-k8s`에서 Edge 로그만: `kubernetes.namespace_name : cdn and kubernetes.container_name : edge`. 예시 KQL:
+  - 캐시 결과: `parsed.nginx.cache : HIT` / `MISS`
+  - 거부된 요청: `parsed.nginx.reason : *` (이유별로는 `parsed.nginx.reason : signature`)
+  - 오류: `parsed.nginx.status >= 500` 또는 `level : error`
+  - 느린 요청: `parsed.nginx.request_time > 1`
+  - Origin 응답: Discover 왼쪽 필드 목록에서 `parsed.nginx.upstream_status` 값별 건수를 본다(재시도는 `502, 200`처럼 한 값으로 나온다)
 
 ## 첫 배포 확인
 
