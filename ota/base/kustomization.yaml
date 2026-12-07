@@ -24,8 +24,8 @@ images:
     digest: sha256:8b1689ad707a1c13b2bff6bca8dce7f5e5ef25b8f487712f6e42a28d4b6cf992
   # 캠페인 대시보드 이미지. 첫 릴리스만 손으로 넣고, 그 뒤로는 orbit-visualization 릴리스가 newTag·digest를 바꾸는 배포 PR을 연다
   - name: ghcr.io/orbit-cloud-labs/orbit-visualization
-    newTag: "1.0.0"
-    digest: sha256:d025bdcf851301362be410367a54564cb369de1e2930caa7e4105e93b8ba43f4
+    newTag: "1.0.1"
+    digest: sha256:975011510537c14e9d8497cf1d9c31638b7a2371f8ccfbdd5ff98d3efab7ffd5
 
 # 설정이 바뀌면 이름 끝 hash가 바뀌어 Pod가 새로 뜬다.
 # 지난 hash의 ConfigMap은 Prune이 꺼져 있어 남는데, 그것 때문에 OutOfSync가 되지 않도록 IgnoreExtraneous를 붙인다
