@@ -7,6 +7,8 @@ namespace: cdn
 
 resources:
   - edge-seoul.yaml
+  - edge-daejeon.yaml
+  - edge-busan.yaml
   - ingress.yaml
   - external-secret.yaml
 

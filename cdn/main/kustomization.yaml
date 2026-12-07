@@ -7,7 +7,11 @@ namespace: cdn
 resources:
   - ../base
 
-# 첫 단계는 서울 Edge 1개로 다운로드·캐시를 확인한다. 실측 뒤 늘린다
+# Edge마다 1개. 실측 뒤 늘린다
 replicas:
   - name: edge-seoul
+    count: 1
+  - name: edge-daejeon
+    count: 1
+  - name: edge-busan
     count: 1
