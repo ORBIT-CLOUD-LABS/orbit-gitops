@@ -78,7 +78,7 @@ orbit-cdn-edge `nginx/nginx.conf`의 접근 로그(`log_format edge escape=json`
 | --- | --- | --- |
 | `parsed.nginx.status`, `bytes` | long | 상태 코드, 응답 본문 크기(`$body_bytes_sent`) |
 | `parsed.nginx.cache` | keyword | `$upstream_cache_status` (`HIT`, `MISS` 등). 캐시를 거치지 않은 요청은 없음 |
-| `parsed.nginx.reason` | keyword | 거부·실패 이유 (`signature`, `expired`, `unknown_kid`, `method`, `origin_not_found`). 정상 요청은 없음 |
+| `parsed.nginx.reason` | keyword | 거부·실패 이유 (`signature`, `expired`, `revoked`(차단 목록), `unknown_kid`, `method`, `origin_not_found`). 정상 요청은 없음 |
 | `parsed.nginx.edge_id`, `method`, `path` | keyword | Edge ID, 요청 방식, 요청 경로(`$uri`) |
 | `parsed.nginx.request_time` | float | 요청 처리 시간(초) |
 | `parsed.nginx.upstream_status` | keyword | Origin 응답 코드. 재시도 때 `502, 200`처럼 한 문자열. 캐시 HIT는 없음 |
