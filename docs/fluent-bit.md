@@ -44,6 +44,7 @@
 | --- | --- | --- |
 | Pod 로그 → `orbit-k8s` | `/var/log/containers/*.log` 전체 namespace (cri 형식) | `fluent-bit` namespace(자기 로그)는 뺀다. 출력 오류가 다시 수집돼 늘어나는 것을 막는다 |
 | CDN Edge Nginx (Pod 로그 중) | namespace `cdn`의 `edge` 컨테이너만 파싱. 접근 로그(stdout JSON)와 오류 로그(stderr) | [CDN Edge 로그](#cdn-edge-로그). `exporter` 사이드카와 다른 Pod는 파싱하지 않는다 |
+| orbit-server (Pod 로그 중) | namespace `ota`의 `orbit-server` 컨테이너만 파싱. ECS JSON(stdout) | [orbit-server 로그](#orbit-server-로그). 캠페인 대시보드 등 다른 컨테이너는 파싱하지 않는다 |
 | 노드 journald → `orbit-host` | `/var/log/journal`. unit `k3s`, `keepalived`(API VIP), `ssh`, `prometheus-node-exporter`, 식별자 `sshd`·`sudo`, 커널 warning(PRIORITY 4) 이상 | 호스트 Fluent Bit(orbit-infrastructure `roles/fluent_bit`)과 같은 방식. 처음 시작할 때 이전 기록은 읽지 않는다 |
 | Kubernetes 이벤트 → `orbit-k8s` | API 서버 watch (`kubernetes_events`) | 최근 1시간(`kube_retention_time`)보다 오래된 이벤트는 읽지 않는다 |
 
@@ -59,6 +60,7 @@
 | `systemd.unit`, `syslog.identifier`, `syslog.priority` | journald `_SYSTEMD_UNIT`, `SYSLOG_IDENTIFIER`, `PRIORITY` |
 | `kubernetes.event.reason`, `type`, `count`, `involved_object.kind`·`name`, `reporting_component` | 이벤트. `reporting_component`는 `reportingComponent`, 비어 있으면 `source.component` |
 | `parsed.nginx.*`, `level` | CDN Edge Nginx. [CDN Edge 로그](#cdn-edge-로그) |
+| `parsed.server.*`, `level` | orbit-server. [orbit-server 로그](#orbit-server-로그) |
 
 인덱스 템플릿이 `dynamic: false`라 위 필드만 검색·집계할 수 있고, 나머지는 `_source`에만 남는다.
 journald와 이벤트는 템플릿에 있는 필드만 남기고 보낸다(`_PID`, `managedFields` 등은 버림).
@@ -66,7 +68,6 @@ journald와 이벤트는 템플릿에 있는 필드만 남기고 보낸다(`_PID
 
 아직 수집하지 않는 것 (후속 이슈):
 
-- 서버 로그 파싱(`parsed.server.*`, `level`). 필드를 정한 뒤 템플릿과 함께 추가한다
 - Fluent Bit 알림. 지표는 수집하지만([지표](#지표)) 클러스터 Prometheus는 agent라 규칙을 평가하지 못하고, metric VM Alertmanager에 채널·규칙이 아직 없다(orbit-infrastructure)
 
 ## CDN Edge 로그
@@ -88,6 +89,26 @@ orbit-cdn-edge `nginx/nginx.conf`의 접근 로그(`log_format edge escape=json`
 - 빈 값과 `-`는 필드를 넣지 않는다. 빈 문자열도 집계에 값으로 잡히기 때문이다. `time`(로그 시각과 같음), `pod`(`kubernetes.pod_name`과 같음)는 버린다.
 - `message`에는 원문을 그대로 둔다. 파서가 맞지 않는 줄(시작 메시지 등)은 그대로 보낸다.
 - `log_format`이 바뀌면(orbit-cdn-edge) Lua의 `access_keys` 목록과 템플릿(orbit-infrastructure `docs/efk.md`)을 함께 맞춘다.
+
+## orbit-server 로그
+
+orbit-server가 Spring Boot ECS 형식(`logging.structured.format.console: ecs`)으로 찍은 JSON 한 줄을
+`values.yaml`의 파서(`server_ecs`)와 Lua(`luaScripts.server_ecs.lua`)로 바꾼다. 대상은 태그로 고른다(`*_ota_orbit-server-*.log`).
+
+| 필드 | 타입 | 내용 |
+| --- | --- | --- |
+| `parsed.server.request_id`, `http_method`, `route` | keyword | MDC `requestId`, `method`, `path`(라우트 패턴). 요청 밖 로그(스케줄러 등)는 없음 |
+| `parsed.server.logger`, `thread` | keyword | `log.logger`, `process.thread.name` |
+| `parsed.server.vehicle_id`, `campaign_id`, `artifact_id`, `edge_id` | keyword | 서비스 로그의 key-value (`vehicleId` 등을 snake_case로) |
+| `parsed.server.error_type`, `error_message` | keyword, match_only_text | `error.type`, `error.message` |
+| `level` | keyword | `log.level`을 소문자로 (`TRACE`·`DEBUG`는 `debug`, `FATAL`은 `error`) |
+| `message` | match_only_text | JSON의 `message`(로그 문장). 예외가 있으면 뒤에 `error.stack_trace`를 붙인다 |
+
+- 원문 JSON은 남기지 않는다. JSON 안에 `message`가 있어 파서가 원문 키 대신 그 값을 남긴다(`Preserve_Key Off`).
+- `@timestamp`(로그 시각과 같음), `service.*`, `ecs.version`, `process.pid`는 버린다. 시각은 cri 로그 시각을 쓴다.
+- 위에 없는 MDC·key-value도 `parsed.server.*`(snake_case)로 옮기지만 템플릿에 없어 `_source`에만 남는다. 빈 값과 `-`는 넣지 않는다.
+- JSON이 아닌 줄(JVM 시작 메시지 등)과 ECS로 바꾸기 전 텍스트 로그는 파서가 맞지 않아 원문 그대로 보낸다.
+- 새 key-value를 검색하려면 템플릿(orbit-infrastructure `docs/efk.md`)에 필드를 더한다.
 
 ## 버퍼와 읽기 위치
 

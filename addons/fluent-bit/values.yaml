@@ -134,6 +134,69 @@ luaScripts:
       return 0, timestamp, record
     end
 
+  # orbit-server 로그(namespace ota의 orbit-server 컨테이너, Spring Boot ECS JSON)를 efk 템플릿 필드로 바꾼다.
+  # log.level은 소문자로 level에, 로그 문장은 message에 둔다(파서가 원문 대신 JSON의 message를 남긴다).
+  # MDC(requestId, method, path)와 서비스 로그의 key-value(vehicleId 등)는 parsed.server.* 아래 snake_case로 옮긴다.
+  # 예외는 error_type·error_message로 옮기고 스택은 message 뒤에 붙인다. @timestamp·service·ecs는 버린다(시각은 cri 로그 시각).
+  # JSON이 아닌 줄(JVM 시작 메시지 등)은 파서가 맞지 않아 원문 그대로 남는다
+  server_ecs.lua: |
+    local renames = { requestId = "request_id", method = "http_method", path = "route" }
+    local levels = { TRACE = "debug", DEBUG = "debug", INFO = "info", WARN = "warn", ERROR = "error", FATAL = "error" }
+    local kept = {
+      message = true, stream = true, _p = true, logtag = true, time = true, offset = true,
+      kubernetes = true, cluster = true, level = true, parsed = true,
+    }
+    kept["host.name"] = true
+    local dropped = { "@timestamp", "log", "process", "service", "ecs", "error" }
+
+    local function snake(key)
+      return (string.gsub(key, "%u", function(c) return "_" .. string.lower(c) end))
+    end
+
+    function server_ecs(tag, timestamp, record)
+      if type(record["ecs"]) ~= "table" then
+        return 0, timestamp, record
+      end
+
+      local server = {}
+      local log = record["log"]
+      if type(log) == "table" then
+        record["level"] = levels[log["level"]] or "info"
+        server["logger"] = log["logger"]
+      end
+      local process = record["process"]
+      if type(process) == "table" and type(process["thread"]) == "table" then
+        server["thread"] = process["thread"]["name"]
+      end
+      local err = record["error"]
+      if type(err) == "table" then
+        server["error_type"] = err["type"]
+        server["error_message"] = err["message"]
+        if err["stack_trace"] ~= nil then
+          record["message"] = tostring(record["message"] or "") .. "\n" .. tostring(err["stack_trace"])
+        end
+      end
+      for _, key in ipairs(dropped) do
+        record[key] = nil
+      end
+
+      local moved = {}
+      for key, value in pairs(record) do
+        if not kept[key] then
+          moved[key] = value
+        end
+      end
+      for key, value in pairs(moved) do
+        record[key] = nil
+        if value ~= "" and value ~= "-" then
+          server[renames[key] or snake(key)] = value
+        end
+      end
+
+      record["parsed"] = { server = server }
+      return 2, timestamp, record
+    end
+
 # classic 설정은 줄 맨 앞의 #만 주석으로 본다. 값 뒤에 설명을 붙이지 않는다
 config:
   # storage.max_chunks_up: 메모리에 올리는 청크 수(청크 약 2MB). 기본 128이면 재전송 때 256Mi 상한을 넘을 수 있다
@@ -193,6 +256,8 @@ config:
   # 필드는 efk.md 필드 표를 따른다 (log → message, host.name은 노드 이름, cluster는 클러스터 이름)
   # Buffer_Size 0: API 서버의 Pod 응답 크기 제한 없음. 기본 32k를 넘는 Pod(Cilium 등)는 메타데이터 없이 보내진다
   # CDN Edge(namespace cdn의 edge 컨테이너)만 파서로 풀고 Lua로 parsed.nginx.*·level을 정한다(위 luaScripts). 다른 Pod와 exporter 사이드카는 그대로다
+  # orbit-server(namespace ota의 orbit-server 컨테이너)는 JSON 파서로 풀고 Lua로 parsed.server.*·level을 정한다.
+  # JSON 안에 message가 있어 원문 키를 남기지 않는다(Preserve_Key Off). 캠페인 대시보드 등 같은 namespace의 다른 컨테이너는 그대로다
   # journald는 호스트 Fluent Bit(orbit-infrastructure roles/fluent_bit)과 같게 처리한다: 커널은 PRIORITY 4 이하만,
   # 필드를 efk 템플릿 이름으로 바꾸고 템플릿에 있는 필드만 남긴다(_PID, _CMDLINE 등은 버림)
   filters: |
@@ -222,6 +287,17 @@ config:
         Match_Regex ^kube\.var\.log\.containers\..+_cdn_edge-[0-9a-f]+\.log$
         script /fluent-bit/scripts/edge_nginx.lua
         call edge_nginx
+    [FILTER]
+        Name parser
+        Match_Regex ^kube\.var\.log\.containers\..+_ota_orbit-server-[0-9a-f]+\.log$
+        Key_Name message
+        Parser server_ecs
+        Reserve_Data On
+    [FILTER]
+        Name lua
+        Match_Regex ^kube\.var\.log\.containers\..+_ota_orbit-server-[0-9a-f]+\.log$
+        script /fluent-bit/scripts/server_ecs.lua
+        call server_ecs
     [FILTER]
         Name grep
         Match node.journal
@@ -296,7 +372,11 @@ config:
 
   # CDN Edge 파서 (filters의 parser 필터가 순서대로 시도). 시각은 cri 로그 시각을 그대로 쓴다
   # edge_access: 접근 로그 JSON(log_format edge). nginx_error: 오류 로그 "2026/12/04 08:00:00 [warn] 1#1: ..."에서 레벨만 꺼낸다
+  # server_ecs: orbit-server ECS JSON. 시각 키를 두지 않아 cri 로그 시각을 그대로 쓴다
   customParsers: |
+    [PARSER]
+        Name server_ecs
+        Format json
     [PARSER]
         Name edge_access
         Format json
