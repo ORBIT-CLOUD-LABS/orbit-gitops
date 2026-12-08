@@ -41,8 +41,9 @@ configMapGenerator:
       # 펌웨어 서명 공개 키 v1. Vault transit/keys/firmware-signing의 keys.1.public_key (raw 32바이트 base64). 비밀값이 아님
       # 키를 회전하면 새 버전을 ORBIT_SIGNING_PUBLICKEYS_V2처럼 추가하고, 이전 버전은 그 버전으로 서명한 펌웨어가 남아 있는 동안 둔다
       - ORBIT_SIGNING_PUBLICKEYS_V1=PKJ/4sWuP+zA7KvldckCnLsBR6H3OkCvY+BtZJdguTU=
-      # Pod당 DB 연결 수. Main·Sub가 RDS(db.t3.micro) 하나를 같이 쓰므로 두 클러스터 최대 Pod 수 × 5가 연결 상한 안에 들어야 한다
-      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      # Pod당 DB 연결 수. Main·Sub가 RDS(db.t3.small, max_connections 137) 하나를 같이 쓴다.
+      # 최악은 2 클러스터 × (HPA 최대 4 + maxSurge 1) × 10 = 100으로 상한 안이다. 13 이상은 상한에 너무 가깝고 DB CPU(vCPU 2, 버스터블)도 먼저 한계에 닿을 수 있어 HikariCP 기본값 10으로 둔다
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=10
       # 종료 신호를 받으면 처리 중인 요청을 30초까지 마친다. terminationGracePeriodSeconds(40초)보다 짧게 둔다
       - SERVER_SHUTDOWN=graceful
       - SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE=30s
