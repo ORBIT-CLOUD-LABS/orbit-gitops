@@ -35,7 +35,7 @@ CDN Main·Sub 클러스터의 Edge 선언. 이미지와 nginx 설정은 [orbit-c
 | Origin 엔드포인트 | `ORIGIN_ENDPOINT` (서버와 같은 S3 인터페이스 엔드포인트, path-style) | Vault `secret/orbit/k3s/orbit-server` |
 | 차단 목록 | `EDGE_BLOCKLIST_URL=https://ota.orbit-labs.space/api/v1/internal/cdn/blocklist` | ConfigMap `cdn-edge-config` |
 | 차단 목록 토큰 | `CDN_EDGE_TOKEN` (서버와 같은 값, 32자 이상) | Vault `secret/orbit/k3s/cdn-edge` |
-| 버킷, 캐시 | `ORIGIN_BUCKET=orbit-firmware-origin-prod`, `CACHE_MAX_SIZE=5g`, `CACHE_INACTIVE=7d`, `CACHE_VALID=7d` | ConfigMap `cdn-edge-config` |
+| 버킷, 캐시 | `ORIGIN_BUCKET=orbit-firmware-origin-prod`, `CACHE_MAX_SIZE=110m`(부하 시험 동안만, 평소 `5g`), `CACHE_INACTIVE=7d`, `CACHE_VALID=7d` | ConfigMap `cdn-edge-config` |
 | 캐시 디스크 | `emptyDir` `sizeLimit: 6Gi`. Pod가 다시 뜨면 비어서 시작 | `cdn/base/edge-<지역>.yaml` |
 | 자원 (처음 값) | edge 100m~1 CPU, 128~256Mi. exporter 10~100m, 16~64Mi | 같은 파일 |
 | 실행 | root 아님(101), 루트 파일시스템 읽기 전용, 종료 대기 300초(받던 다운로드를 마침) | 같은 파일 |
