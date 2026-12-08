@@ -38,7 +38,7 @@ GitHub `orbit` 팀 로그인과 `/`에서 `/swagger-ui/index.html`로 넘기는 
 | PDB | Main만 `minAvailable: 1` | Sub는 1대라 PDB가 노드 drain을 막는다 |
 | CPU | request 500m, limit 750m | Phase1 부하 측정값. 이유는 deployment.yaml 주석 |
 | 메모리 | 768Mi (request = limit) | Phase1 측정값 |
-| DB 연결 | Pod당 5 | 두 클러스터 최대 8대 × 5 = 40, rolling update 중 최대 45. db.t3.micro 연결 상한 안 |
+| DB 연결 | Pod당 10 | 두 클러스터 최대 8대 × 10 = 80, rolling update 중 최대 100. db.t3.small 연결 상한(137) 안 |
 | probe | startup 최대 2분, liveness, readiness(DB 포함) | 서버의 health group 설정과 맞춤 |
 | 종료 | preStop 5초, graceful 30초, grace period 40초 | |
 | 캠페인 대시보드 | Main 2대, Sub 1대. CPU 10m~100m, 메모리 32~64Mi. root 아님(101), 루트 파일시스템 읽기 전용 | nginx 정적 파일이라 HPA를 두지 않는다 |
