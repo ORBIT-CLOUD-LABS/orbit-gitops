@@ -17,12 +17,17 @@ spec:
         name: cpu
         target:
           type: Utilization
-          # Phase1 측정값. request 500m 기준
-          averageUtilization: 70
+          # request 500m 기준. 평소(차량 2,500대 체크인) 사용률이 32~37%라 50%면 평소에는 늘지 않는다.
+          # 12/7 부하 시험에서 70%로는 Pod가 4개가 됐을 때 업데이트의 86%가 이미 끝나 있었다
+          averageUtilization: 50
   behavior:
+    # 캠페인이 시작되면 체크인 주기(30초) 안에 몰리므로 기다리지 않고 15초에 2개까지 늘린다
     scaleUp:
-      stabilizationWindowSeconds: 30
+      stabilizationWindowSeconds: 0
       policies:
         - type: Pods
-          value: 1
-          periodSeconds: 30
+          value: 2
+          periodSeconds: 15
+    # 다음 몰림에 대비해 5분 동안 낮은 사용률이 이어질 때만 줄인다 (기본값을 명시)
+    scaleDown:
+      stabilizationWindowSeconds: 300

@@ -34,7 +34,7 @@ GitHub `orbit` 팀 로그인과 `/`에서 `/swagger-ui/index.html`로 넘기는 
 | 항목 | 값 | 근거 |
 | --- | --- | --- |
 | namespace | `ota` | 클러스터 이름 ota-main·ota-sub와 맞춤. namespace는 orbit-infrastructure가 만든다 |
-| replica | Main 2~4, Sub 1~4 (HPA, CPU 70%) | Sub는 평소 요청이 없다. 넘어오면 HPA가 30초마다 1대씩 늘린다 |
+| replica | Main 2~4, Sub 1~4 (HPA, CPU 50%) | 기다리지 않고 15초에 2대까지 늘리고, 5분 동안 낮으면 줄인다. Sub는 평소 요청이 없다 |
 | PDB | Main만 `minAvailable: 1` | Sub는 1대라 PDB가 노드 drain을 막는다 |
 | CPU | request 500m, limit 1500m | request는 Phase1 측정값(HPA 기준). limit은 12/7 부하 시험의 throttling으로 올림. 이유는 deployment.yaml 주석 |
 | 메모리 | 768Mi (request = limit) | Phase1 측정값 |
