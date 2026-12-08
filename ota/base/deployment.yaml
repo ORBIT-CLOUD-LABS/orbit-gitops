@@ -51,15 +51,16 @@ spec:
             capabilities:
               drop: ["ALL"]
           resources:
-            # Phase1 부하 측정값을 그대로 쓴다. HPA 사용률은 request 500m 기준이다.
+            # HPA 사용률은 request 500m 기준이라 request는 Phase1 측정값을 그대로 둔다.
             # limit을 request보다 높게 둔 이유: 막 뜬 Pod가 JIT 컴파일에 CPU를 쓰느라 상한에 막혀 응답이 밀렸다.
-            # 1000m에서는 Pod 2개가 DB(db.t3.micro) 한계 근처까지 처리해 HPA가 늘릴 일이 없어 750m으로 둔다.
+            # 12/7 부하 시험(차량 2,250대 동시 업데이트)에서 750m에 막혀 throttling이 98~99%였다. HPA가 Pod를 늘리기 전
+            # 몰림 첫 구간을 Pod당 CPU 여유로 받도록 1500m으로 둔다. Pod 4개 × 1500m = 6코어로 클러스터(4 vCPU × 3대) 안이다.
             # 메모리는 request=limit 768Mi (JVM 힙은 이미지의 MaxRAMPercentage=75로 약 576Mi)
             requests:
               cpu: 500m
               memory: 768Mi
             limits:
-              cpu: 750m
+              cpu: 1500m
               memory: 768Mi
           startupProbe:
             httpGet:
