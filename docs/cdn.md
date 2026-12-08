@@ -7,7 +7,7 @@ CDN Main·Sub 클러스터의 Edge 선언. 이미지와 nginx 설정은 [orbit-c
 | 위치 | 내용 |
 | --- | --- |
 | `cdn/base` | Edge Deployment·Service(서울·대전·부산), Ingress, ExternalSecret, 설정(ConfigMap), 이미지 줄 |
-| `cdn/main` | CDN Main. Edge마다 replica 1 |
+| `cdn/main` | CDN Main. Edge마다 replica 2(HPA 없음), Edge마다 PDB `minAvailable: 1` |
 | `clusters/cdn-main/apps/cdn-edge.yaml` | Argo CD Application `cdn-edge` → `cdn/main`, namespace `cdn` |
 
 - Edge 하나 = Deployment·Service 하나(`edge-<지역>`). 이름과 앞 경로는 `ota/base/cdn-edges.yaml`의 `id`·`base-url`과 같아야 한다.
