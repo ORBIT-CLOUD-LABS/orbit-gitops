@@ -28,8 +28,9 @@ configMapGenerator:
     literals:
       # Origin S3 버킷. 엔드포인트(ORIGIN_ENDPOINT)는 서버와 같은 Vault 값을 읽는다 (external-secret.yaml)
       - ORIGIN_BUCKET=orbit-firmware-origin-prod
-      # Pod 캐시. 펌웨어 최대 1GB, 클러스터 VM 디스크 50GB를 Edge 여럿이 나눠 쓴다. emptyDir sizeLimit(6Gi)보다 작게
-      - CACHE_MAX_SIZE=5g
+      # Pod 캐시. 펌웨어 최대 1GB, 클러스터 VM 디스크 50GB를 Edge 여럿이 나눠 쓴다. emptyDir sizeLimit(6Gi)보다 작게.
+      # 단계별 일괄 배포 부하 시험 동안만 110m(10MB 파일 10개)로 줄여 오래된 파일이 밀려나는 것을 본다. 시험이 끝나면 5g로 되돌린다
+      - CACHE_MAX_SIZE=110m
       # 버전마다 경로가 달라 내용이 바뀌지 않는다. 오래 요청이 없으면 지우고, 같은 경로를 덮어썼을 때는 퍼지로 지운다
       - CACHE_INACTIVE=7d
       - CACHE_VALID=7d

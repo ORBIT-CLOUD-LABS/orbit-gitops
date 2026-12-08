@@ -1,0 +1,33 @@
+# 노드 점검(drain)이나 계획된 내림에서도 Edge마다 한 대는 다운로드를 받게 한다. Edge마다 2대라 drain을 막지 않는다
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: edge-seoul
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: cdn-edge
+      edge: edge-seoul
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: edge-daejeon
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: cdn-edge
+      edge: edge-daejeon
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: edge-busan
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: cdn-edge
+      edge: edge-busan
