@@ -58,6 +58,7 @@
 | `stream` | `stdout`, `stderr` (Pod 로그) |
 | `kubernetes.namespace_name`, `pod_name`, `container_name`, `host`, `labels` | kubernetes 필터가 붙인다. annotation은 붙이지 않는다. 이벤트는 `namespace_name`만 |
 | `systemd.unit`, `syslog.identifier`, `syslog.priority` | journald `_SYSTEMD_UNIT`, `SYSLOG_IDENTIFIER`, `PRIORITY` |
+| `level` (journald) | 로그 레벨 `debug`·`info`·`warn`·`error`. [journald 로그 레벨](#journald-로그-레벨) |
 | `kubernetes.event.reason`, `type`, `count`, `involved_object.kind`·`name`, `reporting_component` | 이벤트. `reporting_component`는 `reportingComponent`, 비어 있으면 `source.component` |
 | `parsed.nginx.*`, `level` | CDN Edge Nginx. [CDN Edge 로그](#cdn-edge-로그) |
 | `parsed.server.*`, `level` | orbit-server. [orbit-server 로그](#orbit-server-로그) |
@@ -65,6 +66,20 @@
 인덱스 템플릿이 `dynamic: false`라 위 필드만 검색·집계할 수 있고, 나머지는 `_source`에만 남는다.
 journald와 이벤트는 템플릿에 있는 필드만 남기고 보낸다(`_PID`, `managedFields` 등은 버림).
 `cluster`·`kubernetes.event.*`·`parsed.nginx.*`(#89에서 추가한 6개 포함)는 템플릿 변경(orbit-infrastructure#147, #153) 뒤 만들어진 인덱스(`*-2026.12.05`)부터 검색된다.
+
+### journald 로그 레벨
+
+노드 journald 문서에 Lua(`values.yaml`의 `luaScripts.log_level.lua`)가 `level`을 넣는다(#125). k3s·keepalived는 오류도 journald 우선순위 6(info)으로 남기고 레벨은 본문에만 적어서, 우선순위만으로는 경고·오류를 가를 수 없다. 호스트 Fluent Bit(orbit-infrastructure `ansible/roles/fluent_bit/files/log_level.lua`, orbit-infrastructure#187)과 같은 스크립트라 고칠 때 같이 고친다. 규칙과 예는 orbit-infrastructure `docs/efk.md`의 로그 레벨 절에 있다.
+
+| 순서 | 출처 | 예 |
+| --- | --- | --- |
+| 1 | 본문 첫머리 klog 머리글자 | `E1209 17:53:28.597984 ...` → `error` |
+| 2 | 본문 첫머리 `[WARN]`, `WARNING:` | |
+| 3 | 본문 안 logfmt `level=` 또는 JSON `"level":` 중 먼저 나오는 쪽 | k3s `level=error`, etcd `"level":"warn"` |
+| 4 | `syslog.priority` | 0~3 `error`, 4 `warn`, 5·6 `info`, 7 `debug` (커널, sshd, sudo, keepalived) |
+
+- `warning`은 `warn`, `fatal`·`panic`·`crit`·`err` 등은 `error`로 맞춘다. 알 수 없는 값은 다음 순서로 넘어간다.
+- 배포한 뒤 들어온 문서부터 `level`이 있다. Pod 로그(`orbit-k8s`)의 `level` 처리(CDN Edge, orbit-server)는 그대로다.
 
 아직 수집하지 않는 것 (후속 이슈):
 
@@ -228,6 +243,7 @@ helm template fluent-bit fluent/fluent-bit --version <chart 버전> -n fluent-bi
 | 지표 ([#87](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/87)) | 같은 이미지를 렌더된 설정으로 띄워(출력 Host만 `127.0.0.1`) `/api/v2/metrics/prometheus` 88줄·50종 확인. `prometheus.yml`은 같은 Prometheus 이미지(v3.13.5)에서 `promtool check config --agent` 성공 |
 | journald·이벤트·cluster ([#88](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/88)) | `kubectl kustomize addons/fluent-bit/<클러스터>`·`clusters/<클러스터>/apps` 성공(Application 경로가 각 overlay로 바뀜), `helm template`·`lint`·`kubeconform` 두 values 모두 성공, `--dry-run` 성공. 출력만 stdout으로 바꾼 사본으로 실행: Pod 로그에 `cluster`, 예시 journal 6건 중 대상 4건만(cron·커널 PRIORITY 6 버림) 템플릿 필드로, 예시 이벤트 2건이 `kubernetes.event.*`로(빈 `reportingComponent`는 `source.component`) 나옴. 지표 DaemonSet 116줄, 이벤트 93줄 |
 | CDN Edge 파싱 ([#89](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/89), 2026-12-07) | `helm template`·`lint`·`kubeconform` 성공(Lua ConfigMap 포함 7개), Lua 스크립트를 마운트한 `--dry-run` 성공. 예시 로그 실행: 200 HIT·403 `signature`·502 MISS(`upstream_status: "502, 502"`)가 `parsed.nginx.*`와 `level` info·warn·error로, 빈 값·`-`는 빠짐. 오류 로그 `[warn]`·`[error]`는 `level`만. 시작 메시지·`exporter` 로그·다른 namespace JSON은 그대로 |
+| journald 로그 레벨 ([#125](https://github.com/ORBIT-CLOUD-LABS/orbit-gitops/issues/125), 2026-12-11) | `helm template`·`lint`·`kubeconform`(7개 Valid), 4개 overlay `kubectl kustomize` 성공. 렌더 전후 차이는 Lua ConfigMap 항목, `node.journal` Lua 필터, `Allowlist_key level`뿐. Lua를 마운트한 `--dry-run` 성공. 렌더된 `node.*` 필터 4개만 떼어 운영 견본 75건(k3s logfmt, etcd JSON, klog I·W·E, keepalived, sshd, sudo, 커널)을 넣어 실행: 74건이 기대 레벨로, 커널 우선순위 6은 기존대로 버려짐. 남은 필드는 템플릿 필드와 `level`뿐 |
 | CA | astra 원본과 SHA-256 같음. astra에서 이 CA로 `10.10.30.1:9200` 서버 인증서 검증 `Verify return code: 0 (ok)` |
 
 ## 배포 후 확인 (2026-12-04)
