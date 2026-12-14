@@ -44,6 +44,8 @@ configMapGenerator:
       # Pod당 DB 연결 수. Main·Sub가 RDS(db.t3.small, max_connections 137) 하나를 같이 쓴다.
       # 최악은 2 클러스터 × (HPA 최대 4 + maxSurge 1) × 10 = 100으로 상한 안이다. 13 이상은 상한에 너무 가깝고 DB CPU(vCPU 2, 버스터블)도 먼저 한계에 닿을 수 있어 HikariCP 기본값 10으로 둔다
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=10
+      # 차량 체크인 주기(초). 서버 기본값은 30이다. 서버가 체크인 응답 nextCheckInSeconds로 내려 주면 차량은 다음 체크인부터 이 값을 쓴다
+      - CHECK_IN_INTERVAL_SECONDS=20
       # readiness에서 DB를 뺀다(서버 기본값은 readinessState,db). 커넥션 풀이 바닥나면 DB 헬스도 커넥션을 2초 기다리다 DOWN이 되어
       # 바쁠 뿐인 Pod가 Service에서 빠지고 남은 Pod에 부하가 더 몰린다. RDS는 Main·Sub가 하나를 같이 쓰므로 RDS에 닿지 않으면
       # 모든 Pod가 같이 닿지 않아, Pod를 빼도 요청을 받을 곳이 없다
