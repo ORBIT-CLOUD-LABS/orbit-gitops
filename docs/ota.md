@@ -39,6 +39,7 @@ GitHub `orbit` 팀 로그인과 `/`에서 `/swagger-ui/index.html`로 넘기는 
 | CPU | request 500m, limit 1500m | request는 Phase1 측정값(HPA 기준). limit은 12/7 부하 시험의 throttling으로 올림. 이유는 deployment.yaml 주석 |
 | 메모리 | 768Mi (request = limit) | Phase1 측정값 |
 | DB 연결 | Pod당 10 | 두 클러스터 최대 8대 × 10 = 80, rolling update 중 최대 100. db.t3.small 연결 상한(137) 안 |
+| 체크인 주기 | 10초 (`CHECK_IN_INTERVAL_SECONDS`) | 서버 기본값은 30초다. 서버가 체크인 응답 `nextCheckInSeconds`로 내려 주므로 차량은 재시작 없이 다음 체크인부터 바뀐다. 차량의 `CHECKIN_INTERVAL`은 서버가 값을 주지 않거나 체크인이 실패할 때만 쓴다 |
 | probe | startup 최대 2분, liveness, readiness(DB 제외) | 서버 기본값은 readiness에 DB를 넣는다. 커넥션 풀이 바닥나면 DB 헬스가 DOWN이 되어 바쁠 뿐인 Pod가 빠지므로 `MANAGEMENT_ENDPOINT_HEALTH_GROUP_READINESS_INCLUDE=readinessState`로 뺀다. RDS는 모든 Pod가 같이 쓰므로 RDS 장애 때 Pod를 빼도 받을 곳이 없다 |
 | 종료 | preStop 5초, graceful 30초, grace period 40초 | |
 | 캠페인 대시보드 | Main 2대, Sub 1대. CPU 10m~100m, 메모리 32~64Mi. root 아님(101), 루트 파일시스템 읽기 전용 | nginx 정적 파일이라 HPA를 두지 않는다 |
