@@ -20,8 +20,8 @@ resources:
 # orbit-server 이미지. 첫 릴리스(1.0.0)만 손으로 넣고, 그 뒤로는 orbit-server 릴리스가 newTag·digest를 바꾸는 배포 PR을 연다
 images:
   - name: ghcr.io/orbit-cloud-labs/orbit-server
-    newTag: "2.6.0"
-    digest: sha256:69d9bdd096635e326b45cae600ccc8367bb46d9e27f27ad9f6bb52de45892b81
+    newTag: "2.7.0"
+    digest: sha256:bfd935c52210dfec195bb31d27591d077be63c4d3abbc2f02024dbaa989476a2
   # 캠페인 대시보드 이미지. 첫 릴리스만 손으로 넣고, 그 뒤로는 orbit-visualization 릴리스가 newTag·digest를 바꾸는 배포 PR을 연다
   - name: ghcr.io/orbit-cloud-labs/orbit-visualization
     newTag: "1.0.4"
