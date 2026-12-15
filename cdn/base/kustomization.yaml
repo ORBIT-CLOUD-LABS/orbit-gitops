@@ -36,3 +36,5 @@ configMapGenerator:
       - CACHE_VALID=7d
       # 다운로드 차단 목록. Edge가 5초마다 서버에서 받는다 (토큰은 external-secret.yaml의 CDN_EDGE_TOKEN)
       - EDGE_BLOCKLIST_URL=https://ota.orbit-labs.space/api/v1/internal/cdn/blocklist
+      # 캐시 퍼지 목록. Edge가 같은 CDN_EDGE_TOKEN으로 조회한다
+      - EDGE_PURGE_URL=https://ota.orbit-labs.space/api/v1/internal/cdn/purges
