@@ -6,6 +6,7 @@ namespace: cdn
 
 resources:
   - ../base
+  - pdb.yaml
 
 # 서울·대전·부산 Edge마다 파드 2개를 고정으로 배치한다.
 replicas:
