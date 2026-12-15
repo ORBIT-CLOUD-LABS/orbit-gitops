@@ -9,6 +9,7 @@ resources:
   - edge-seoul.yaml
   - edge-daejeon.yaml
   - edge-busan.yaml
+  - hpa.yaml
   - ingress.yaml
   - external-secret.yaml
 

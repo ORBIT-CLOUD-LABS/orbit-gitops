@@ -9,12 +9,13 @@
 | `ota-main`, `ota-sub` | `external-secrets` | `orbit-k3s-addons` | ESO Helm chart (`clusters/common/external-secrets`) |
 | | `external-secrets-vault` | `orbit-k3s-addons` | `addons/external-secrets/<클러스터>` |
 | | `orbit-server` | `orbit-k3s-workloads` | `ota/main`, `ota/sub` |
+| `cdn-main`, `cdn-sub` | `cdn-edge` | `orbit-k3s-workloads` | `cdn/main`, `cdn/sub` |
 | 4개 모두 | `kube-state-metrics` | `orbit-k3s-addons` | kube-state-metrics Helm chart (`clusters/common/monitoring`) |
 | | `monitoring-agent` | `orbit-k3s-addons` | `addons/monitoring/<클러스터>` |
 
 자식 Application은 다음을 기본으로 한다.
 
-| 항목 | 애드온 (ESO) | 업무 앱 (`orbit-server`) |
+| 항목 | 애드온 (ESO) | 업무 앱 (`orbit-server`, `cdn-edge`) |
 | --- | --- | --- |
 | 자동 Sync | `automated.enabled: true` | `automated.enabled: true` |
 | Prune | `false` | `false` |

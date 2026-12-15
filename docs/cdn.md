@@ -6,9 +6,9 @@ CDN Main·Sub 클러스터의 Edge 선언. 이미지와 nginx 설정은 [orbit-c
 
 | 위치 | 내용 |
 | --- | --- |
-| `cdn/base` | Edge Deployment·Service(서울·대전·부산), Ingress, ExternalSecret, 설정(ConfigMap), 이미지 줄 |
-| `cdn/main` | CDN Main. Edge마다 replica 2(HPA 없음), Edge마다 PDB `minAvailable: 1` |
-| `cdn/sub` | CDN Sub. 서울·대전·부산 Edge마다 replica 2 고정(총 6개, HPA 없음), Edge마다 PDB `minAvailable: 1` |
+| `cdn/base` | Edge Deployment·Service·HPA(서울·대전·부산), Ingress, ExternalSecret, 설정(ConfigMap), 이미지 줄 |
+| `cdn/main` | CDN Main. Edge마다 CPU HPA로 파드 2~3개, Edge마다 PDB `minAvailable: 1` |
+| `cdn/sub` | CDN Sub. Edge마다 CPU HPA로 파드 1~3개, Edge마다 PDB `minAvailable: 1` |
 | `clusters/cdn-main/apps/cdn-edge.yaml` | Argo CD Application `cdn-edge` → `cdn/main`, namespace `cdn` |
 | `clusters/cdn-sub/apps/cdn-edge.yaml` | Argo CD Application `cdn-edge` → `cdn/sub`, namespace `cdn` |
 
@@ -63,10 +63,16 @@ Secret 값이 바뀌어도 Pod는 다시 뜨지 않는다. 바꾼 뒤 `kubectl -
   - 느린 요청: `parsed.nginx.request_time > 1`
   - Origin 응답: Discover 왼쪽 필드 목록에서 `parsed.nginx.upstream_status` 값별 건수를 본다(재시도는 `502, 200`처럼 한 값으로 나온다)
 
+## HPA 운영
+
+- HPA의 초기 목표는 각 파드의 `edge` 컨테이너 CPU request 대비 평균 50%다. CPU가 낮은 상태에서 처리량이 떨어지면, 파드를 늘려 처리량이 개선되는지 확인한 뒤 동시 다운로드 수 등 다른 지표를 검토한다.
+- CDN Main 기존 Deployment를 처음 전환하기 전에, Main 클러스터에서 각 Deployment의 클라이언트 측 적용 기록에 replicas가 있는지 확인한다. 기록에 값이 있으면 [Kubernetes 전환 절차](https://v1-35.docs.kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/#migrating-deployments-and-statefulsets-to-horizontal-autoscaling)에 따라 `kubectl apply edit-last-applied`로 적용 기록의 `spec.replicas`만 제거한다. 이후 Argo CD가 HPA 선언을 동기화할 때 파드 수가 일시적으로 1개로 줄어드는 것을 방지한다.
+- CDN Sub에서 Edge에 Ready 파드가 1개만 있으면 PDB가 해당 파드의 퇴거를 막는다. 해당 노드를 점검하기 전에 영향을 받는 Edge의 HPA 최소 파드 수를 일시적으로 2개로 올리고 두 파드가 Ready인지 확인한다.
+
 ## 첫 배포 확인
 
 ```bash
-kubectl -n cdn get deploy,pod,svc,ingress,externalsecret
+kubectl -n cdn get deploy,pod,hpa,pdb,svc,ingress,externalsecret
 for e in seoul daejeon busan; do curl -s -o /dev/null -w "$e %{http_code}\n" https://cdn.orbit-labs.space/$e/healthz; done   # 셋 다 200
 ```
 
@@ -74,7 +80,7 @@ for e in seoul daejeon busan; do curl -s -o /dev/null -w "$e %{http_code}\n" htt
 
 ### CDN Sub 직접 확인과 장애 전환 시험
 
-1. CDN Sub에서 Argo CD `cdn-edge`가 `Synced`·`Healthy`인지 확인한다. `cdn` namespace에서 `ExternalSecret/cdn-edge-secret`이 `Ready=True`이고 서울·대전·부산 Deployment의 `READY`가 각각 `2/2`인지 확인한다.
+1. CDN Sub에서 Argo CD `cdn-edge`가 `Synced`·`Healthy`인지 확인한다. `cdn` namespace에서 `ExternalSecret/cdn-edge-secret`이 `Ready=True`이고 서울·대전·부산 HPA가 CPU 지표를 읽는지 확인한다. 부하가 없을 때는 각 Deployment에 Ready 파드가 1개 있어야 한다.
 2. Sub 입구에 닿는 내부 호스트에서 세 지역의 헬스체크가 모두 HTTP 200인지 확인한다.
 
    ```bash
@@ -94,4 +100,4 @@ for e in seoul daejeon busan; do curl -s -o /dev/null -w "$e %{http_code}\n" htt
    ```
 
 4. CDN Sub Edge의 `blocklist_sync` 로그에서 OTA 서버 차단 목록 조회가 성공했는지 확인한다.
-5. 부하가 없는 시험 시간에 rp-cdn에서 Main 입구로 연결할 수 없는 상황을 만든다. 평소와 같은 공개 `downloadUrl`로 요청해 CDN Sub의 접근 로그에 요청이 남고, 404 없이 다운로드가 완료되며 파일의 SHA-256이 일치하는지 확인한다. 시험을 마친 뒤 Main 연결을 복구한다.
+5. 부하가 없는 시험 시간에 Sub의 각 Edge가 파드 1개인 것을 확인하고, rp-cdn에서 Main 입구로 연결할 수 없는 상황을 만든다. 평소와 같은 공개 `downloadUrl`로 요청해 CDN Sub의 접근 로그에 요청이 남고, 404 없이 다운로드가 완료되며 파일의 SHA-256이 일치하는지 확인한다. 부하를 주는 장애 전환 시험에서는 HPA의 CPU 사용률, 증설 시점, 새 파드가 Ready가 되기 전의 다운로드 결과를 확인한다. 시험을 마친 뒤 Main 연결을 복구한다.

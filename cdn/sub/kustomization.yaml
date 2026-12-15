@@ -8,11 +8,14 @@ resources:
   - ../base
   - pdb.yaml
 
-# 서울·대전·부산 Edge마다 파드 2개를 고정으로 배치한다.
-replicas:
-  - name: edge-seoul
-    count: 2
-  - name: edge-daejeon
-    count: 2
-  - name: edge-busan
-    count: 2
+# 평소에는 Edge마다 파드 1개를 유지하고, CPU 부하가 늘면 최대 3개까지 늘린다.
+patches:
+  - target:
+      group: autoscaling
+      version: v2
+      kind: HorizontalPodAutoscaler
+      name: edge-(seoul|daejeon|busan)
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
