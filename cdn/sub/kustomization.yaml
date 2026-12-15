@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# CDN Sub 클러스터(cdn-sub). CDN Main 장애 시 다운로드를 처리한다.
+namespace: cdn
+
+resources:
+  - ../base
+
+# 서울·대전·부산 Edge마다 파드 2개를 고정으로 배치한다.
+replicas:
+  - name: edge-seoul
+    count: 2
+  - name: edge-daejeon
+    count: 2
+  - name: edge-busan
+    count: 2
