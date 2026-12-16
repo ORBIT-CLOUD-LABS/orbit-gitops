@@ -1,4 +1,4 @@
-# 평소에는 Edge마다 파드 1개를 유지하고, CPU 부하가 늘면 최대 3개까지 늘린다.
+# Main의 최소 파드 수는 2개다. Sub는 overlay에서 1개로 낮춘다.
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -8,7 +8,7 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: edge-seoul
-  minReplicas: 1
+  minReplicas: 2
   maxReplicas: 3
   metrics:
     - type: ContainerResource
@@ -28,7 +28,7 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: edge-daejeon
-  minReplicas: 1
+  minReplicas: 2
   maxReplicas: 3
   metrics:
     - type: ContainerResource
@@ -48,7 +48,7 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: edge-busan
-  minReplicas: 1
+  minReplicas: 2
   maxReplicas: 3
   metrics:
     - type: ContainerResource

@@ -6,5 +6,16 @@ namespace: cdn
 
 resources:
   - ../base
-  - hpa.yaml
   - pdb.yaml
+
+# 평소에는 Edge마다 파드 1개를 유지하고, CPU 부하가 늘면 최대 3개까지 늘린다.
+patches:
+  - target:
+      group: autoscaling
+      version: v2
+      kind: HorizontalPodAutoscaler
+      name: edge-(seoul|daejeon|busan)
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1

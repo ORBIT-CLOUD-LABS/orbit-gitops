@@ -49,18 +49,19 @@ Git과 클러스터가 어긋난 상태가 남는다.
 
 운영 버전 표시용 GHCR `prod` 태그는 Sync에 쓰이지 않는다. 움직이는 방식은 [prod-tag.md](prod-tag.md).
 
-### CDN Sub Edge HPA 롤백
+### CDN Edge HPA 롤백
 
-1. `cdn/sub`의 HPA 선언을 제거하고 엣지마다 고정 `replicas: 2`를 설정하는 롤백 PR을 머지한다.
-2. CDN Sub의 Argo CD `cdn-edge`에서 되돌린 Git 리비전이 적용됐는지 확인한다.
+1. CPU HPA 도입 변경을 되돌리는 PR을 머지한다. HPA 도입이 CDN Sub 배포와 함께 squash merge됐다면,
+   HPA 선언을 제거하고 Main·Sub overlay의 엣지별 고정 `replicas: 2`를 복원하는 PR을 만든다.
+2. 각 클러스터의 Argo CD `cdn-edge`에서 되돌린 Git 리비전이 적용됐는지 확인한다.
    HPA는 `prune: false` 때문에 남아 있을 수 있으므로, 해당 리비전의 렌더링에 아래 HPA 3개가 없는지 확인한다.
-3. CDN Sub의 kubeconfig context 이름을 `cdn_sub_context`에 지정하고 다음 명령을 실행한다.
+3. 정리 대상 클러스터의 kubeconfig context 이름을 `cdn_context`에 지정하고, Main·Sub에서 각각 다음 명령을 실행한다.
 
    ```bash
-   kubectl --context "${cdn_sub_context:?CDN Sub 클러스터 context를 지정하세요}" -n cdn \
+   kubectl --context "${cdn_context:?CDN 클러스터 context를 지정하세요}" -n cdn \
      delete hpa edge-seoul edge-daejeon edge-busan --ignore-not-found
    ```
 
-4. CDN Sub에서 위 HPA 3개가 사라졌고, 서울·대전·부산 Deployment의 `spec.replicas`가 2이며
+4. 두 클러스터에서 위 HPA 3개가 사라졌고, 서울·대전·부산 Deployment의 `spec.replicas`가 2이며
    각 Deployment의 `READY`가 `2/2`인지 확인한다. 파드 수가 남아 있던 HPA에 의해 바뀌었다면
    HPA를 정리한 후 Argo CD에서 되돌린 리비전을 다시 Sync한다.

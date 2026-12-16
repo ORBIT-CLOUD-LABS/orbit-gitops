@@ -6,8 +6,8 @@ CDN Main·Sub 클러스터의 Edge 선언. 이미지와 nginx 설정은 [orbit-c
 
 | 위치 | 내용 |
 | --- | --- |
-| `cdn/base` | Edge Deployment·Service(서울·대전·부산), Ingress, ExternalSecret, 설정(ConfigMap), 이미지 줄 |
-| `cdn/main` | CDN Main. Edge마다 파드 2개 고정(HPA 없음), Edge마다 PDB `minAvailable: 1` |
+| `cdn/base` | Edge Deployment·Service·HPA(서울·대전·부산), Ingress, ExternalSecret, 설정(ConfigMap), 이미지 줄 |
+| `cdn/main` | CDN Main. Edge마다 CPU HPA로 파드 2~3개, Edge마다 PDB `minAvailable: 1` |
 | `cdn/sub` | CDN Sub. Edge마다 CPU HPA로 파드 1~3개, Edge마다 PDB `minAvailable: 1` |
 | `clusters/cdn-main/apps/cdn-edge.yaml` | Argo CD Application `cdn-edge` → `cdn/main`, namespace `cdn` |
 | `clusters/cdn-sub/apps/cdn-edge.yaml` | Argo CD Application `cdn-edge` → `cdn/sub`, namespace `cdn` |
@@ -63,9 +63,10 @@ Secret 값이 바뀌어도 Pod는 다시 뜨지 않는다. 바꾼 뒤 `kubectl -
   - 느린 요청: `parsed.nginx.request_time > 1`
   - Origin 응답: Discover 왼쪽 필드 목록에서 `parsed.nginx.upstream_status` 값별 건수를 본다(재시도는 `502, 200`처럼 한 값으로 나온다)
 
-## CDN Sub HPA 운영
+## HPA 운영
 
 - HPA의 초기 목표는 각 파드의 `edge` 컨테이너 CPU request 대비 평균 50%다. CPU가 낮은 상태에서 처리량이 떨어지면, 파드를 늘려 처리량이 개선되는지 확인한 뒤 동시 다운로드 수 등 다른 지표를 검토한다.
+- CDN Main 기존 Deployment를 처음 전환하기 전에, Main 클러스터에서 각 Deployment의 클라이언트 측 적용 기록에 replicas가 있는지 확인한다. 기록에 값이 있으면 [Kubernetes 전환 절차](https://v1-35.docs.kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/#migrating-deployments-and-statefulsets-to-horizontal-autoscaling)에 따라 `kubectl apply edit-last-applied`로 적용 기록의 `spec.replicas`만 제거한다. 이후 Argo CD가 HPA 선언을 동기화할 때 파드 수가 일시적으로 1개로 줄어드는 것을 방지한다.
 - CDN Sub에서 Edge에 Ready 파드가 1개만 있으면 PDB가 해당 파드의 퇴거를 막는다. 해당 노드를 점검하기 전에 영향을 받는 Edge의 HPA 최소 파드 수를 일시적으로 2개로 올리고 두 파드가 Ready인지 확인한다.
 
 ## 첫 배포 확인
