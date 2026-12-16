@@ -61,14 +61,15 @@ spec:
             capabilities:
               drop: ["ALL"]
           resources:
-            # 처음 값. 1단계에서 실측해 고친다. 캐시 디스크는 emptyDir sizeLimit으로 묶는다
+            # 12/14 과부하 시험 2단계(20MB)에서 메모리 사용량이 233~251MiB에 이르고 OOMKilled가 발생했다.
+            # 캐시 디스크는 emptyDir sizeLimit으로 제한한다.
             requests:
               cpu: 100m
-              memory: 128Mi
+              memory: 512Mi
               ephemeral-storage: 1Gi
             limits:
               cpu: 1000m
-              memory: 256Mi
+              memory: 1Gi
           readinessProbe:
             httpGet:
               path: /daejeon/healthz
