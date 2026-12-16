@@ -54,6 +54,12 @@ Edge를 바꾸면 CDN 쪽 Edge 선언도 함께 고친다.
 
 노드 역할 라벨로 노드를 고르지 않는다. 클러스터 VM 3대가 모두 server라 hostname 기준으로 고르게 나눈다.
 
+### 노드 장애 시 파드 재배치
+
+orbit-server와 orbit-visualization은 `node.kubernetes.io/not-ready`와 `node.kubernetes.io/unreachable`의 `NoExecute` taint를 30초간 허용한다. Kubernetes 기본값 300초보다 짧게 설정해 노드 장애로 파드 수가 줄어든 시간을 줄인다. 노드 분산은 `ScheduleAnyway`로 설정해 노드가 2대만 남아도 분산 조건 때문에 배치가 막히지 않게 한다.
+
+장애 시험에서는 taint가 붙은 시점, 기존 파드 퇴거, 다른 노드에서 대체 파드가 생성되고 Ready가 된 시점을 나눠 기록한다. 30초가 지나기 전에 taint가 해제된 경우에는 기존 파드가 유지되는지 확인한다.
+
 ## 비밀값 (Vault)
 
 ExternalSecret `orbit-server-secret`이 아래 키를 읽는다. 키가 하나라도 없으면 Secret이 만들어지지 않는다.

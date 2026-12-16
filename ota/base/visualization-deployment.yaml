@@ -33,6 +33,15 @@ spec:
           labelSelector:
             matchLabels:
               app: orbit-visualization
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
       containers:
         - name: orbit-visualization
           # tag와 digest는 kustomization.yaml의 images 항목이 정한다 (릴리스가 바꾸는 곳은 그 항목 하나)

@@ -37,6 +37,15 @@ spec:
             matchLabels:
               app: cdn-edge
               edge: edge-seoul
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
       containers:
         - name: edge
           # tag와 digest는 kustomization.yaml의 images 항목이 정한다 (릴리스가 바꾸는 곳은 그 항목 하나)
@@ -44,12 +53,18 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+            - name: peer
+              containerPort: 8082
           env:
             # ota/base/cdn-edges.yaml의 id와 base-url 끝 경로
             - name: EDGE_ID
               value: edge-seoul
             - name: EDGE_PATH
               value: seoul
+            - name: EDGE_PEER_HOST
+              value: edge-seoul-peers.cdn.svc.cluster.local
+            - name: SLICE_SIZE
+              value: 10m
           envFrom:
             - configMapRef:
                 name: cdn-edge-config
@@ -61,14 +76,17 @@ spec:
             capabilities:
               drop: ["ALL"]
           resources:
-            # 처음 값. 1단계에서 실측해 고친다. 캐시 디스크는 emptyDir sizeLimit으로 묶는다
+            # 12/14 과부하 시험 2단계(20MB)에서 메모리 사용량이 233~251MiB에 이르고 OOMKilled가 발생했다.
+            # CPU는 재시험 전 임시값이다. 같은 시험에서 계속 떠 있던 파드는 0.2~0.4코어를 썼고, 다시 뜬 파드는
+            # 1코어 한도에 닿아 최대 100% 쓰로틀됐다. request는 CDN Sub HPA의 기준이기도 하다(50%면 125m).
+            # 캐시 디스크는 emptyDir sizeLimit으로 제한한다.
             requests:
-              cpu: 100m
-              memory: 128Mi
+              cpu: 250m
+              memory: 512Mi
               ephemeral-storage: 1Gi
             limits:
-              cpu: 1000m
-              memory: 256Mi
+              cpu: 2000m
+              memory: 1Gi
           readinessProbe:
             httpGet:
               path: /seoul/healthz
@@ -142,6 +160,20 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-seoul-peers
+spec:
+  clusterIP: None
+  selector:
+    app: cdn-edge
+    edge: edge-seoul
+  ports:
+    - name: peer
+      port: 8082
+      targetPort: peer
 ---
 # 헬스체크 전용 Service. 대상은 위와 같다. OTA 서버가 10초마다 부르는 /seoul/healthz를 이 Service로 받아
 # Traefik 지표(traefik_service_requests_total)에서 서비스 이름으로 골라 대시보드 입구 요청에서 뺀다 (orbit-infrastructure docs/lgtm.md)

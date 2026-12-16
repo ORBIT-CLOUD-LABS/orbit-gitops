@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# CDN Sub 클러스터(cdn-sub). CDN Main 장애 시 다운로드를 처리한다.
+namespace: cdn
+
+resources:
+  - ../base
+  - hpa.yaml
+  - pdb.yaml
