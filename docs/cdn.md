@@ -44,6 +44,8 @@ CDN Main·Sub 클러스터의 Edge 선언. 이미지와 nginx 설정은 [orbit-c
 
 Secret 값이 바뀌어도 Pod는 다시 뜨지 않는다. 바꾼 뒤 `kubectl -n cdn rollout restart deploy` (namespace의 Edge 전부).
 
+서울·대전·부산 Edge도 노드 장애로 파드 수가 줄어든 시간을 줄이기 위해 `not-ready`와 `unreachable`의 `NoExecute` taint를 30초간 허용한다. 노드 분산은 `ScheduleAnyway`를 사용한다. [장애 시험 기준](ota.md#노드-장애-시-파드-재배치)
+
 ## 다운로드 차단
 
 - Edge가 5초마다 서버의 `GET /api/v1/internal/cdn/blocklist`를 `X-Cdn-Token`으로 부르고, 받은 경로를 `410`(`reason: revoked`)으로 막는다.
