@@ -12,7 +12,7 @@ CDN Main·Sub 클러스터의 Edge 선언. 이미지와 nginx 설정은 [orbit-c
 | `clusters/cdn-main/apps/cdn-edge.yaml` | Argo CD Application `cdn-edge` → `cdn/main`, namespace `cdn` |
 | `clusters/cdn-sub/apps/cdn-edge.yaml` | Argo CD Application `cdn-edge` → `cdn/sub`, namespace `cdn` |
 
-- Edge 하나 = Deployment·Service 하나(`edge-<지역>`). 이름과 앞 경로는 `ota/base/cdn-edges.yaml`의 `id`·`base-url`과 같아야 한다.
+- Edge마다 Deployment와 다운로드용 Service(`edge-<지역>`)를 둔다. 이름과 앞 경로는 `ota/base/cdn-edges.yaml`의 `id`·`base-url`과 같아야 한다.
 - CDN Sub의 `cdn` namespace는 ExternalSecret에서 `orbit-vault`를 사용할 수 있다. 허용 목록은 `addons/external-secrets/cdn-sub/kustomization.yaml`에서 관리한다.
 
 ## 요청 경로
@@ -47,6 +47,18 @@ CDN Main·Sub 클러스터의 Edge 선언. 이미지와 nginx 설정은 [orbit-c
 Secret 값이 바뀌어도 Pod는 다시 뜨지 않는다. 바꾼 뒤 `kubectl -n cdn rollout restart deploy` (namespace의 Edge 전부).
 
 서울·대전·부산 Edge도 노드 장애로 파드 수가 줄어든 시간을 줄이기 위해 `not-ready`와 `unreachable`의 `NoExecute` taint를 30초간 허용한다. 노드 분산은 `ScheduleAnyway`를 사용한다. [장애 시험 기준](ota.md#노드-장애-시-파드-재배치)
+
+## 조각 캐시
+
+- 조각 캐시를 지원하는 이미지가 배포되면 Edge nginx가 `8080`에서 다운로드 요청을 검증하고 `SLICE_SIZE=10m` 단위로 나눈다. 조각을 담당하는 파드는 `8082`로 요청을 받아 캐시를 확인하고, 조각이 없으면 S3에 Range 요청을 보낸다.
+- `EDGE_PEER_HOST`는 지역별 headless Service의 전체 DNS 이름(`edge-<지역>-peers.cdn.svc.cluster.local`)이다. DNS는 같은 클러스터·같은 지역의 Ready 파드 IP만 반환한다. `8082`는 피어 Service에서만 사용하고, 공개 다운로드와 헬스체크는 기존 Ingress와 `8080`을 사용한다. 캐시 상한은 파드당 `5g`다.
+- GitOps의 피어 Service와 Deployment 설정을 먼저 반영한 뒤, [Edge 조각 캐시 기능](https://github.com/ORBIT-CLOUD-LABS/orbit-cdn-edge/issues/13)이 들어간 이미지의 [릴리스 배포 PR](deploy-pr-merge.md)로 버전과 digest를 갱신한다.
+
+### 조각 캐시 배포 확인
+
+1. 각 클러스터에서 Edge 파드 내부의 DNS 조회 결과를 지역별 Ready 파드 IP와 대조한다.
+2. 빈 캐시에서 같은 펌웨어를 같은 지역의 여러 파드로 요청한다. 접근 로그의 조각 범위와 Origin 요청 기록을 비교해 정상 상태에서 S3 요청이 조각당 한 번인지, 받은 파일의 SHA-256이 원본과 일치하는지 확인한다.
+3. 승인된 장애 시험에서 같은 지역에 Ready 파드가 둘 이상인 상태로 파드 하나를 중단한다. 다운로드가 완료되는지 확인하고, 20MB 기준 시험에서 노드 CPU와 softirq도 다시 측정한다.
 
 ## 다운로드 차단
 
