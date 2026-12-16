@@ -3,7 +3,7 @@ kind: Deployment
 metadata:
   name: edge-seoul
 spec:
-  # Edge마다 HPA가 파드 수를 관리한다.
+  # replicas는 overlay가 정한다 (Main: 고정 수, Sub: HPA)
   strategy:
     type: RollingUpdate
     rollingUpdate:
