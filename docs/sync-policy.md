@@ -9,12 +9,13 @@
 | `ota-main`, `ota-sub` | `external-secrets` | `orbit-k3s-addons` | ESO Helm chart (`clusters/common/external-secrets`) |
 | | `external-secrets-vault` | `orbit-k3s-addons` | `addons/external-secrets/<클러스터>` |
 | | `orbit-server` | `orbit-k3s-workloads` | `ota/main`, `ota/sub` |
+| `cdn-main`, `cdn-sub` | `cdn-edge` | `orbit-k3s-workloads` | `cdn/main`, `cdn/sub` |
 | 4개 모두 | `kube-state-metrics` | `orbit-k3s-addons` | kube-state-metrics Helm chart (`clusters/common/monitoring`) |
 | | `monitoring-agent` | `orbit-k3s-addons` | `addons/monitoring/<클러스터>` |
 
 자식 Application은 다음을 기본으로 한다.
 
-| 항목 | 애드온 (ESO) | 업무 앱 (`orbit-server`) |
+| 항목 | 애드온 (ESO) | 업무 앱 (`orbit-server`, `cdn-edge`) |
 | --- | --- | --- |
 | 자동 Sync | `automated.enabled: true` | `automated.enabled: true` |
 | Prune | `false` | `false` |
@@ -41,8 +42,26 @@ ClusterSecretStore `Ready=True` → ExternalSecret `Ready=True`와 Secret 생성
 
 ## 롤백
 
-롤백은 `main`에서 되돌릴 커밋을 Git revert하는 PR로 한다. 머지되면 Main·Sub가 함께 이전 상태로 돌아간다.
+롤백은 `main`에서 되돌릴 커밋을 Git revert하는 PR로 한다. 머지되면 Main·Sub의 자동 Sync가 되돌린 선언을 적용한다.
+Prune이 꺼져 있으므로 되돌린 선언에서 빠진 리소스는 별도로 정리한다.
 Argo CD 화면의 History·Rollback은 쓰지 않는다. 자동 Sync가 켜져 있어 다음 동기화에서 Git 값으로 다시 바뀌고,
 Git과 클러스터가 어긋난 상태가 남는다.
 
 운영 버전 표시용 GHCR `prod` 태그는 Sync에 쓰이지 않는다. 움직이는 방식은 [prod-tag.md](prod-tag.md).
+
+### CDN Edge HPA 롤백
+
+1. CPU HPA 도입 변경을 되돌리는 PR을 머지한다. HPA 도입이 CDN Sub 배포와 함께 squash merge됐다면,
+   HPA 선언을 제거하고 Main·Sub overlay의 엣지별 고정 `replicas: 2`를 복원하는 PR을 만든다.
+2. 각 클러스터의 Argo CD `cdn-edge`에서 되돌린 Git 리비전이 적용됐는지 확인한다.
+   HPA는 `prune: false` 때문에 남아 있을 수 있으므로, 해당 리비전의 렌더링에 아래 HPA 3개가 없는지 확인한다.
+3. 정리 대상 클러스터의 kubeconfig context 이름을 `cdn_context`에 지정하고, Main·Sub에서 각각 다음 명령을 실행한다.
+
+   ```bash
+   kubectl --context "${cdn_context:?CDN 클러스터 context를 지정하세요}" -n cdn \
+     delete hpa edge-seoul edge-daejeon edge-busan --ignore-not-found
+   ```
+
+4. 두 클러스터에서 위 HPA 3개가 사라졌고, 서울·대전·부산 Deployment의 `spec.replicas`가 2이며
+   각 Deployment의 `READY`가 `2/2`인지 확인한다. 파드 수가 남아 있던 HPA에 의해 바뀌었다면
+   HPA를 정리한 후 Argo CD에서 되돌린 리비전을 다시 Sync한다.

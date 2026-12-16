@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# CDN Sub 클러스터(cdn-sub). CDN Main 장애 시 다운로드를 처리한다.
+namespace: cdn
+
+resources:
+  - ../base
+  - pdb.yaml
+
+# 평소에는 Edge마다 파드 1개를 유지하고, CPU 부하가 늘면 최대 3개까지 늘린다.
+patches:
+  - target:
+      group: autoscaling
+      version: v2
+      kind: HorizontalPodAutoscaler
+      name: edge-(seoul|daejeon|busan)
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1

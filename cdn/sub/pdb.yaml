@@ -1,0 +1,33 @@
+# 노드 점검 중에도 Edge마다 Ready 상태의 파드 1개를 유지한다.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: edge-seoul
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: cdn-edge
+      edge: edge-seoul
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: edge-daejeon
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: cdn-edge
+      edge: edge-daejeon
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: edge-busan
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: cdn-edge
+      edge: edge-busan
