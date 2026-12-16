@@ -53,12 +53,18 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+            - name: peer
+              containerPort: 8082
           env:
             # ota/base/cdn-edges.yaml의 id와 base-url 끝 경로
             - name: EDGE_ID
               value: edge-seoul
             - name: EDGE_PATH
               value: seoul
+            - name: EDGE_PEER_HOST
+              value: edge-seoul-peers.cdn.svc.cluster.local
+            - name: SLICE_SIZE
+              value: 10m
           envFrom:
             - configMapRef:
                 name: cdn-edge-config
