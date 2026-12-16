@@ -7,3 +7,13 @@ namespace: cdn
 resources:
   - ../base
   - pdb.yaml
+
+# Edge마다 2개. 파드 하나가 죽거나 다시 뜰 때도 Edge마다 하나가 다운로드를 받는다.
+# Main은 HPA를 두지 않는다. 캐시가 파드마다 따로라 몰리는 중에 늘어난 파드는 빈 캐시로 시작해 Origin 요청만 늘린다
+replicas:
+  - name: edge-seoul
+    count: 2
+  - name: edge-daejeon
+    count: 2
+  - name: edge-busan
+    count: 2
