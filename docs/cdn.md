@@ -37,12 +37,14 @@ CDN Main·Sub 클러스터의 Edge 선언. 이미지와 nginx 설정은 [orbit-c
 | 차단 목록 토큰 | `CDN_EDGE_TOKEN` (서버와 같은 값, 32자 이상) | Vault `secret/orbit/k3s/cdn-edge` |
 | 버킷, 캐시 | `ORIGIN_BUCKET=orbit-firmware-origin-prod`, `CACHE_MAX_SIZE=5g`(Pod별 nginx 캐시), `CACHE_INACTIVE=7d`, `CACHE_VALID=7d` | ConfigMap `cdn-edge-config` |
 | 캐시 디스크 | `emptyDir` `sizeLimit: 6Gi`. Pod가 다시 뜨면 비어서 시작 | `cdn/base/edge-<지역>.yaml` |
-| 자원 (처음 값) | edge 100m~1 CPU, 128~256Mi. exporter 10~100m, 16~64Mi | 같은 파일 |
+| 자원 | edge 100m~1 CPU, 512Mi~1Gi. exporter 10~100m, 16~64Mi | 같은 파일 |
 | 실행 | root 아님(101), 루트 파일시스템 읽기 전용, 종료 대기 300초(받던 다운로드를 마침) | 같은 파일 |
 
 캐시 설정을 바꾸면 생성되는 ConfigMap 이름이 바뀌어 Edge Pod가 교체된다. 새 Pod는 빈 캐시로 시작하므로 부하 시험 사이에 적용한다.
 
 Secret 값이 바뀌어도 Pod는 다시 뜨지 않는다. 바꾼 뒤 `kubectl -n cdn rollout restart deploy` (namespace의 Edge 전부).
+
+서울·대전·부산 Edge도 노드 장애로 파드 수가 줄어든 시간을 줄이기 위해 `not-ready`와 `unreachable`의 `NoExecute` taint를 30초간 허용한다. 노드 분산은 `ScheduleAnyway`를 사용한다. [장애 시험 기준](ota.md#노드-장애-시-파드-재배치)
 
 ## 다운로드 차단
 
