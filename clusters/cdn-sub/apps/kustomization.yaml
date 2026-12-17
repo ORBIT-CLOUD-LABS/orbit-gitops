@@ -6,6 +6,7 @@ resources:
   - ../../common/external-secrets
   - ../../common/fluent-bit
   - ../../common/monitoring
+  - ../../common/query-access
   - external-secrets-vault.yaml
   - fault-injection.yaml
   - monitoring-agent.yaml
