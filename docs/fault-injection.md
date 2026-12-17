@@ -8,10 +8,12 @@ astra의 `orbit-fault` 계정과 kubeconfig 파일 배치(`/etc/orbit-fault/kube
 
 | 항목 | 값 |
 | --- | --- |
-| 선언 | `clusters/<클러스터>/apps/fault-injection.yaml` → `addons/fault-injection/<클러스터>` (프로젝트 `orbit-k3s-addons`) |
+| 선언 | `clusters/<클러스터>/apps/fault-injection.yaml` → `addons/fault-injection/ota`(`ota-main`·`ota-sub`), `addons/fault-injection/cdn`(`cdn-main`·`cdn-sub`). 프로젝트 `orbit-k3s-addons` |
 | 주체 | ServiceAccount `kube-system/orbit-fault` |
-| 권한 | ClusterRole `orbit-fault`를 RoleBinding으로 서비스 namespace와 `kube-system`에만 묶는다 |
-| 서비스 namespace | `ota-main`·`ota-sub`는 `ota`, `cdn-main`·`cdn-sub`는 `cdn` |
+| 권한 | ClusterRole `orbit-fault`를 RoleBinding으로 `kube-system`과 서비스 namespace(`ota` 또는 `cdn`)에만 묶는다 |
+
+`orbit-k3s-addons` 프로젝트가 대상 namespace로 `kube-system`과 서비스 namespace를 허용해야 동기화된다
+(orbit-infrastructure `ansible/roles/argocd/defaults/main.yml`의 `argocd_addons_namespaces`). 허용 전에는 Application이 동기화에 실패하고 리소스가 만들어지지 않는다.
 
 | 리소스 | 동사 |
 | --- | --- |
@@ -20,11 +22,9 @@ astra의 `orbit-fault` 계정과 kubeconfig 파일 배치(`/etc/orbit-fault/kube
 | `deployments/scale` | get, update, patch |
 
 - secret·configmap 조회, 파드 생성, `pods/exec`, Deployment 삭제·수정은 주지 않는다.
-- 장애 스크립트가 `kube-system`에서 다루는 것은 `traefik`뿐이다. 그래도 `deployments/scale`을 `resourceNames`로 좁히지 않는다.
-  orbit-loadtest 설치 스크립트(`deploy/io/install.sh status --astra`)가 이름 없이 `kubectl auth can-i patch deployments/scale -n kube-system`으로 점검하는데,
-  `resourceNames`가 있으면 이 질문에 `no`가 나온다. 그래서 `kube-system`의 다른 Deployment(`coredns` 등)도 개수를 바꿀 수 있다.
-  io는 강제 명령으로 장애 스크립트만 부를 수 있고, 스크립트가 대상 목록을 제한한다.
-- 업무 앱 Application(`orbit-server`, `cdn-edge`)은 Self Heal이 켜져 있어, 줄인 개수를 Argo CD가 Git 값으로 되돌릴 수 있다([sync-policy.md](sync-policy.md)).
+- 장애 스크립트가 `kube-system`에서 다루는 것은 `traefik`뿐이지만, 설치 스크립트가 이름 없이 scale 권한을 점검해 `resourceNames`로 좁히지 않는다.
+  그래서 `kube-system`의 다른 Deployment(`coredns` 등)도 개수를 바꿀 수 있다. 대상은 장애 스크립트가 제한한다(io는 강제 명령으로 이 스크립트만 부른다).
+- 업무 앱(`orbit-server`, `cdn-edge`)에서 줄인 개수는 Self Heal로 되돌려질 수 있다([sync-policy.md](sync-policy.md)).
 
 ## kubeconfig 발급
 
@@ -44,41 +44,57 @@ umask 077
   --duration=720h -o jsonpath='{.status.expirationTimestamp}{"\n"}{.status.token}{"\n"}')
 echo "만료: $exp"
 
-# 서버 주소와 CA는 관리 kubeconfig에서 가져온다
-server=$(kubectl --kubeconfig "$admin" config view --minify --raw -o jsonpath='{.clusters[0].cluster.server}')
-kubectl --kubeconfig "$admin" config view --minify --raw \
-  -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d > "ca-$c.crt"
+# 서버 주소와 CA(base64)는 관리 kubeconfig에서 가져온다
+{ read -r server; read -r ca; } < <(kubectl --kubeconfig "$admin" config view --minify --raw \
+  -o jsonpath='{.clusters[0].cluster.server}{"\n"}{.clusters[0].cluster.certificate-authority-data}{"\n"}')
 
-kubectl --kubeconfig "$out" config set-cluster "$c" --server="$server" --certificate-authority="ca-$c.crt" --embed-certs
-kubectl --kubeconfig "$out" config set-credentials orbit-fault --token="$token"
-kubectl --kubeconfig "$out" config set-context "$c" --cluster="$c" --user=orbit-fault
-kubectl --kubeconfig "$out" config use-context "$c"
-rm "ca-$c.crt"; unset token
+# 토큰이 명령 인자에 드러나지 않도록 파일로 바로 쓴다
+cat > "$out" <<EOF
+apiVersion: v1
+kind: Config
+clusters:
+  - name: $c
+    cluster:
+      server: $server
+      certificate-authority-data: $ca
+users:
+  - name: orbit-fault
+    user:
+      token: $token
+contexts:
+  - name: $c
+    context:
+      cluster: $c
+      user: orbit-fault
+current-context: $c
+EOF
+unset token
 ```
 
-`set-credentials --token`은 실행하는 동안 토큰이 프로세스 인자에 보인다. 다른 사용자가 없는 계정에서 실행한다.
-
 ## 확인
+
+`kubectl auth can-i`에서 `deployments/scale`은 이름이 `scale`인 Deployment를 뜻한다. 하위 리소스는 `--subresource`로 묻는다.
 
 ```bash
 ns=ota                                       # cdn 클러스터는 cdn
 k() { kubectl --kubeconfig "$out" auth can-i "$@"; }
-k delete pods -n $ns                         # yes
-k patch deployments/scale -n $ns             # yes
-k update deployments/scale -n kube-system    # yes
-k get secrets -n $ns                         # no
-k delete deployments -n $ns                  # no
-k create pods -n $ns                         # no
-k create pods/exec -n $ns                    # no
+k delete pods -n $ns                                      # yes
+k patch deployments --subresource=scale -n $ns            # yes
+k update deployments --subresource=scale -n kube-system   # yes
+k get secrets -n $ns                                      # no
+k delete deployments -n $ns                               # no
+k create pods -n $ns                                      # no
+k create pods --subresource=exec -n $ns                   # no
 ```
 
 io에서는 `./deploy/io/install.sh <io> status --astra <astra>`의 kubeconfig 점검이 모두 `[ok]`여야 한다.
+설치 스크립트가 `patch deployments/scale`로 묻는 동안은 scale 점검이 `[다름]`으로 나온다(orbit-loadtest #152에서 `--subresource=scale`로 고침).
 
 ## 재발급과 폐기
 
 - 기한이 끝나기 전에 위 "kubeconfig 발급"을 다시 실행해 파일을 바꾼다. 이전 토큰은 기한까지 유효하다.
 - 발급한 토큰을 모두 바로 무효로 하려면 ServiceAccount를 지운다. 토큰은 ServiceAccount UID에 묶여 있어 지우는 즉시 거부된다.
-  Argo CD가 다음 동기화 때 새 UID로 다시 만들므로, 계속 쓸 때는 새로 발급한다.
+  Self Heal이 꺼져 있어 자동으로 다시 만들어지지 않는다. 계속 쓸 때는 Argo CD에서 `fault-injection`을 Sync해 새 UID로 만든 뒤 새로 발급한다.
 
   ```bash
   kubectl --kubeconfig "$admin" -n kube-system delete serviceaccount orbit-fault
@@ -89,7 +105,7 @@ io에서는 `./deploy/io/install.sh <io> status --astra <astra>`의 kubeconfig �
 
   ```bash
   kubectl --kubeconfig "$admin" -n argocd delete application fault-injection
-  kubectl --kubeconfig "$admin" delete -k addons/fault-injection/$c
+  kubectl --kubeconfig "$admin" delete -k addons/fault-injection/ota    # cdn 클러스터는 addons/fault-injection/cdn
   ```
 
   astra의 kubeconfig 파일 삭제는 orbit-infrastructure 쪽 반납 절차에서 한다.
