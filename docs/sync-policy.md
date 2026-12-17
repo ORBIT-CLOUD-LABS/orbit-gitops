@@ -12,6 +12,7 @@
 | `cdn-main`, `cdn-sub` | `cdn-edge` | `orbit-k3s-workloads` | `cdn/main`, `cdn/sub` |
 | 4개 모두 | `kube-state-metrics` | `orbit-k3s-addons` | kube-state-metrics Helm chart (`clusters/common/monitoring`) |
 | | `monitoring-agent` | `orbit-k3s-addons` | `addons/monitoring/<클러스터>` |
+| | `fault-injection` | `orbit-k3s-fault-injection` | `addons/fault-injection/ota`, `addons/fault-injection/cdn` ([fault-injection.md](fault-injection.md)) |
 
 자식 Application은 다음을 기본으로 한다.
 

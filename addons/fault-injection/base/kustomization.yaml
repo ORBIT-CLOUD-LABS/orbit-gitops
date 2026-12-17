@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# io 장애 주입용 최소 권한 RBAC (docs/fault-injection.md). 서비스 namespace의 RoleBinding은 서비스별 overlay(ota, cdn)가 더한다
+# RoleBinding 주체(kube-system의 ServiceAccount)까지 바뀌지 않도록 namespace를 일괄 지정하지 않는다
+resources:
+  - rbac.yaml
