@@ -21,6 +21,8 @@ astra의 `orbit-query` 계정과 kubeconfig 파일 배치(`/etc/orbit-query/kube
 | `metrics.k8s.io` pods, nodes (`kubectl top`) | get, list |
 
 - secret·configmap, `pods/exec`·`attach`·`portforward`, 쓰기 동사는 주지 않는다. 기본 `view` ClusterRole은 configmap을 읽을 수 있어 쓰지 않는다.
+- 완료 기준이 `kubectl get pods -A`라 namespace를 좁히지 않는다. 그래서 `argocd`·`external-secrets`·`kube-system` 등의 파드 spec(환경 변수에 직접 적은 값 포함)과 로그도 읽힌다.
+  비밀값은 Secret으로만 넘기고 파드 spec에 직접 적지 않는다는 저장소 규칙을 전제로 한다.
 - ServiceAccount는 애드온 프로젝트가 허용하는 `monitoring`에 둔다. 장애 주입 프로젝트(`orbit-k3s-fault-injection`)는 ClusterRoleBinding을 허용하지 않는다.
 
 ## kubeconfig 발급
