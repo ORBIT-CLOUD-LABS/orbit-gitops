@@ -1,0 +1,50 @@
+# io 분석 계정(orbit-loadtest #107)이 조회 래퍼로 kubectl get·logs만 할 때 쓰는 kubeconfig의 주체
+# 토큰은 Secret으로 두지 않고 kubectl create token으로 기한을 정해 발급한다 (docs/query-access.md)
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: orbit-query
+  namespace: monitoring
+---
+# 읽기 전용. secret·configmap, exec·attach·port-forward, 쓰기 동사는 주지 않는다
+# 기본 view ClusterRole은 configmap을 읽을 수 있어 쓰지 않는다
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: orbit-query
+rules:
+  - apiGroups: [""]
+    resources: [pods, services, endpoints, nodes, events, namespaces]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets, statefulsets, daemonsets]
+    verbs: [get, list, watch]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [get, list, watch]
+  - apiGroups: [events.k8s.io]
+    resources: [events]
+    verbs: [get, list, watch]
+  # kubectl top (k3s 기본 metrics-server)
+  - apiGroups: [metrics.k8s.io]
+    resources: [pods, nodes]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: orbit-query
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: orbit-query
+subjects:
+  - kind: ServiceAccount
+    name: orbit-query
+    namespace: monitoring
