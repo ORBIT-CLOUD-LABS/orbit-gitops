@@ -56,6 +56,16 @@ count by (cluster) (traefik_entrypoint_requests_total)
 count by (cluster) (up{job="fluent-bit"} == 1)                       # 클러스터마다 4 (DaemonSet 3 + 이벤트 1)
 ```
 
+orbit-loadtest의 실행 서버 보고서(#106)와 자동 복구 감지(#98)는 아래 label을 쓴다. `cluster`는 agent의 `external_labels`가, `image`·`image_spec`은 kube-state-metrics 기본 label이 붙인다.
+
+```promql
+count by (cluster) (kube_deployment_status_replicas_available)               # ota-main, ota-sub, cdn-main, cdn-sub
+count by (cluster, namespace, container, image_spec, image) (kube_pod_container_info{namespace=~"ota|cdn"})
+```
+
+이미지를 `<이름>:<버전>@sha256:<digest>`로 고정해서, `image`(컨테이너 상태)에는 `sha256:…` 이미지 ID만 나온다.
+버전은 선언한 이미지 문자열인 `image_spec`에서 읽는다(2026-12-17 확인, orbit-loadtest #153).
+
 ## 버전 올리기
 
 chart 버전(`targetRevision`)과 이미지 `tag`·`sha`, agent 이미지를 함께 바꾼다. digest는 Mac에서 확인한다.

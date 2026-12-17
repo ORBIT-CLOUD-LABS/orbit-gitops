@@ -1,0 +1,6 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# io 분석용 읽기 전용 RBAC (docs/query-access.md). 클러스터 4개가 같아 overlay를 두지 않는다
+resources:
+  - rbac.yaml
