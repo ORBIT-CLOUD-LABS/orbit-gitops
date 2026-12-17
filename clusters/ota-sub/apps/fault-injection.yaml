@@ -1,0 +1,26 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fault-injection
+  namespace: argocd
+spec:
+  project: orbit-k3s-addons
+  source:
+    repoURL: https://github.com/ORBIT-CLOUD-LABS/orbit-gitops.git
+    targetRevision: main
+    path: addons/fault-injection/ota-sub
+  # ServiceAccount가 있는 곳. RoleBinding은 선언에 namespace(kube-system, 서비스 namespace)를 직접 적는다
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      enabled: true
+      prune: false
+      selfHeal: false
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
