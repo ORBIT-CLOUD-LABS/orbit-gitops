@@ -4,7 +4,7 @@ metadata:
   name: fault-injection
   namespace: argocd
 spec:
-  project: orbit-k3s-addons
+  project: orbit-k3s-fault-injection
   source:
     repoURL: https://github.com/ORBIT-CLOUD-LABS/orbit-gitops.git
     targetRevision: main

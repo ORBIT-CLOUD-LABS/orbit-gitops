@@ -8,12 +8,16 @@ astra의 `orbit-fault` 계정과 kubeconfig 파일 배치(`/etc/orbit-fault/kube
 
 | 항목 | 값 |
 | --- | --- |
-| 선언 | `clusters/<클러스터>/apps/fault-injection.yaml` → `addons/fault-injection/ota`(`ota-main`·`ota-sub`), `addons/fault-injection/cdn`(`cdn-main`·`cdn-sub`). 프로젝트 `orbit-k3s-addons` |
+| 선언 | `clusters/<클러스터>/apps/fault-injection.yaml` → `addons/fault-injection/ota`(`ota-main`·`ota-sub`), `addons/fault-injection/cdn`(`cdn-main`·`cdn-sub`). 프로젝트 `orbit-k3s-fault-injection` |
 | 주체 | ServiceAccount `kube-system/orbit-fault` |
 | 권한 | ClusterRole `orbit-fault`를 RoleBinding으로 `kube-system`과 서비스 namespace(`ota` 또는 `cdn`)에만 묶는다 |
 
-`orbit-k3s-addons` 프로젝트가 대상 namespace로 `kube-system`과 서비스 namespace를 허용해야 동기화된다
-(orbit-infrastructure `ansible/roles/argocd/defaults/main.yml`의 `argocd_addons_namespaces`). 허용 전에는 Application이 동기화에 실패하고 리소스가 만들어지지 않는다.
+장애 주입 전용 프로젝트 `orbit-k3s-fault-injection`이 있어야 동기화된다 (orbit-infrastructure #263, `ansible/roles/argocd` 역할).
+이 프로젝트는 `kube-system`과 서비스 namespace에 ServiceAccount·RoleBinding만, 클러스터에는 ClusterRole만 허용한다. 프로젝트가 없으면 Application이 동기화에 실패하고 리소스가 만들어지지 않는다.
+AppProject는 리소스 종류만 제한하고 이름·내용은 제한하지 못하므로, 이 폴더를 바꾸는 PR은 리뷰에서 아래를 확인한다.
+
+- ClusterRole은 `orbit-fault` 하나뿐이고, `aggregationRule`과 `rbac.authorization.k8s.io/aggregate-to-*` label이 없으며, `rules`에 `*`나 Secret이 없다.
+- RoleBinding은 ClusterRole `orbit-fault`만 묶고, `subjects`는 ServiceAccount `kube-system/orbit-fault`만 가리킨다.
 
 | 리소스 | 동사 |
 | --- | --- |
