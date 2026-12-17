@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# io 장애 주입용 최소 권한 RBAC (docs/fault-injection.md). 클러스터마다 overlay가 서비스 namespace만 바꾼다
+# 리소스가 kube-system과 서비스 namespace에 나뉘어 있어 namespace를 일괄 지정하지 않는다
+resources:
+  - rbac.yaml
