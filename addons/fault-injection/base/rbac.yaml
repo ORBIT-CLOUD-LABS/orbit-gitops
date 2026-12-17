@@ -23,21 +23,6 @@ rules:
     resources: [deployments/scale]
     verbs: [get, update, patch]
 ---
-# 서비스 namespace(orbit-server, cdn-edge). overlay가 클러스터의 서비스 namespace로 바꾼다
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: orbit-fault
-  namespace: ota
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: orbit-fault
-subjects:
-  - kind: ServiceAccount
-    name: orbit-fault
-    namespace: kube-system
----
 # kube-system(traefik). 설치 스크립트가 이름 없이 auth can-i로 점검해 resourceNames로 좁히지 않는다
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
