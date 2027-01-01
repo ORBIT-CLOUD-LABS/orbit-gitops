@@ -28,7 +28,7 @@
 | TLS | CA `ORBIT EFK CA`로 서버 인증서와 주소(IP SAN `10.10.30.1`)까지 검증. CA는 공개 인증서이고 astra `/etc/fluent-bit/efk-ca.crt`와 같다. 만료 2036-11-17 |
 | 계정 | `fluentbit_k8s` (`orbit-k8s-*`, `orbit-host-*` 문서 생성만) |
 | 비밀번호 | Vault `secret/orbit/k3s/fluent-bit`의 `password` → ESO → Secret `fluent-bit/fluent-bit-elasticsearch` → 환경 변수 `ELASTICSEARCH_PASSWORD` |
-| 인덱스 | Pod 로그·이벤트 `orbit-k8s-YYYY.MM.DD`, 노드 journald `orbit-host-YYYY.MM.DD` (날짜는 UTC). 템플릿·ILM(7일)은 log VM이 관리. 출력은 인덱스와 버퍼 상한만 다르고 옵션이 같다 |
+| 인덱스 | Pod 로그·이벤트 `orbit-k8s-YYYY.MM.DD`, 노드 journald `orbit-host-YYYY.MM.DD` (날짜는 UTC). 템플릿·ILM(30일)은 log VM이 관리. 출력은 인덱스와 버퍼 상한만 다르고 옵션이 같다 |
 | 출발지 | Pod에서 나가는 패킷은 노드 주소로 바뀐다(Cilium 기본). log 방화벽은 클러스터 VM의 9200을 받는다 |
 
 - 쓰기 계정은 문서 생성(`create`)만 할 수 있다. `Generate_ID On`이라 같은 로그를 다시 보내도 같은 ID가 되어 409로 끝나고 중복 저장되지 않는다.
@@ -81,9 +81,7 @@ journald와 이벤트는 템플릿에 있는 필드만 남기고 보낸다(`_PID
 - `warning`은 `warn`, `fatal`·`panic`·`crit`·`err` 등은 `error`로 맞춘다. 알 수 없는 값은 다음 순서로 넘어간다.
 - 배포한 뒤 들어온 문서부터 `level`이 있다. Pod 로그(`orbit-k8s`)의 `level` 처리(CDN Edge, orbit-server)는 그대로다.
 
-아직 수집하지 않는 것 (후속 이슈):
-
-- Fluent Bit 알림. 지표는 수집하지만([지표](#지표)) 클러스터 Prometheus는 agent라 규칙을 평가하지 못하고, metric VM Alertmanager에 채널·규칙이 아직 없다(orbit-infrastructure)
+알림은 metric VM의 Grafana가 맡는다. 규칙 `Fluent Bit 전송 실패`가 아래 [지표](#지표)의 출력 오류와 재시도 실패를 본다(orbit-infrastructure `ansible/roles/lgtm/files/grafana-alerting/orbit-log-rules.yml`).
 
 ## CDN Edge 로그
 
@@ -132,7 +130,7 @@ orbit-server가 Spring Boot ECS 형식(`logging.structured.format.console: ecs`)
 | 위치 | 노드 hostPath `/var/fluent-bit` (`DirectoryOrCreate`). Pod가 다시 만들어져도 남는다 |
 | 읽기 위치 | Pod 로그 `/var/fluent-bit/tail-containers.db`. DB에 있는 파일은 저장한 위치부터, 시작할 때 DB에 없는 파일은 처음부터 읽는다(`Read_from_Head On`). Fluent Bit이 멈춘 동안 새로 생긴 컨테이너의 시작 로그도 보낸다 |
 | journald 읽기 위치 | `/var/fluent-bit/journal.db`. 처음 시작할 때는 끝부터(`Read_From_Tail On`), 이후에는 DB 위치부터 |
-| 첫 배포 | 노드에 남은 컨테이너 로그(kubelet 회전 범위)를 한 번 다 읽어 보낸다. 로그 시각 기준 날짜 인덱스로 들어가고, ILM은 인덱스를 만든 날부터 7일을 센다 |
+| 첫 배포 | 노드에 남은 컨테이너 로그(kubelet 회전 범위)를 한 번 다 읽어 보낸다. 로그 시각 기준 날짜 인덱스로 들어가고, ILM은 인덱스를 만든 날부터 30일을 센다 |
 | 파일 버퍼 | `/var/fluent-bit/storage`. 노드당 상한 Pod 로그 1G, journald 256M(`storage.total_limit_size`). 상한에 닿으면 오래된 청크부터 버린다 |
 | 이벤트 | `emptyDir`(512Mi)에 읽기 위치 DB와 버퍼. Pod가 다시 만들어지면 최근 1시간 이벤트를 다시 읽지만 같은 레코드라 `Generate_ID`로 중복 저장되지 않는다. 버퍼 상한 256M |
 | 재시도 | 제한 없음(`Retry_Limit no_limits`) |

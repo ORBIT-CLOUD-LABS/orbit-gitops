@@ -6,18 +6,19 @@
 
 | 클러스터 | 자식 Application | 프로젝트 | 읽는 경로 |
 | --- | --- | --- | --- |
-| `ota-main`, `ota-sub` | `external-secrets` | `orbit-k3s-addons` | ESO Helm chart (`clusters/common/external-secrets`) |
-| | `external-secrets-vault` | `orbit-k3s-addons` | `addons/external-secrets/<클러스터>` |
-| | `orbit-server` | `orbit-k3s-workloads` | `ota/main`, `ota/sub` |
+| `ota-main`, `ota-sub` | `orbit-server` | `orbit-k3s-workloads` | `ota/main`, `ota/sub` (캠페인 대시보드 포함) |
 | `cdn-main`, `cdn-sub` | `cdn-edge` | `orbit-k3s-workloads` | `cdn/main`, `cdn/sub` |
-| 4개 모두 | `kube-state-metrics` | `orbit-k3s-addons` | kube-state-metrics Helm chart (`clusters/common/monitoring`) |
+| 4개 모두 | `external-secrets` | `orbit-k3s-addons` | ESO Helm chart (`clusters/common/external-secrets`) |
+| | `external-secrets-vault` | `orbit-k3s-addons` | `addons/external-secrets/<클러스터>` |
+| | `kube-state-metrics` | `orbit-k3s-addons` | kube-state-metrics Helm chart (`clusters/common/monitoring`) |
 | | `monitoring-agent` | `orbit-k3s-addons` | `addons/monitoring/<클러스터>` |
+| | `fluent-bit`, `fluent-bit-events` | `orbit-k3s-addons` | Fluent Bit Helm chart (`clusters/common/fluent-bit`), `addons/fluent-bit/<클러스터>` ([fluent-bit.md](fluent-bit.md)) |
 | | `fault-injection` | `orbit-k3s-fault-injection` | `addons/fault-injection/ota`, `addons/fault-injection/cdn` ([fault-injection.md](fault-injection.md)) |
 | | `query-access` | `orbit-k3s-addons` | `addons/query-access` (`clusters/common/query-access`, [query-access.md](query-access.md)) |
 
 자식 Application은 다음을 기본으로 한다.
 
-| 항목 | 애드온 (ESO) | 업무 앱 (`orbit-server`, `cdn-edge`) |
+| 항목 | 애드온 (ESO, Fluent Bit, 지표 수집, 장애 주입·분석 권한) | 업무 앱 (`orbit-server`, `cdn-edge`) |
 | --- | --- | --- |
 | 자동 Sync | `automated.enabled: true` | `automated.enabled: true` |
 | Prune | `false` | `false` |

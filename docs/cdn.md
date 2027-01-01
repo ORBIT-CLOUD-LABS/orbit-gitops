@@ -36,8 +36,9 @@ CDN Main·Sub 클러스터의 Edge 선언. 이미지와 nginx 설정은 [orbit-c
 | 서명 키 | `CDN_URL_SIGNING_KEY_ID`, `CDN_URL_SIGNING_SECRET` (서버와 같은 값) | Vault `secret/orbit/k3s/cdn-url-signing` |
 | Origin 엔드포인트 | `ORIGIN_ENDPOINT` (서버와 같은 S3 인터페이스 엔드포인트, path-style) | Vault `secret/orbit/k3s/orbit-server` |
 | 차단 목록 | `EDGE_BLOCKLIST_URL=https://ota.orbit-labs.space/api/v1/internal/cdn/blocklist` | ConfigMap `cdn-edge-config` |
-| 차단 목록 토큰 | `CDN_EDGE_TOKEN` (서버와 같은 값, 32자 이상) | Vault `secret/orbit/k3s/cdn-edge` |
-| 버킷, 캐시 | `ORIGIN_BUCKET=orbit-firmware-origin-prod`, `CACHE_MAX_SIZE=5g`(Pod별 nginx 캐시), `CACHE_INACTIVE=7d`, `CACHE_VALID=7d` | ConfigMap `cdn-edge-config` |
+| 퍼지 목록 | `EDGE_PURGE_URL=https://ota.orbit-labs.space/api/v1/internal/cdn/purges` | ConfigMap `cdn-edge-config` |
+| 차단 목록·퍼지 목록 토큰 | `CDN_EDGE_TOKEN` (서버와 같은 값, 32자 이상) | Vault `secret/orbit/k3s/cdn-edge` |
+| 버킷, 캐시 | `ORIGIN_BUCKET=orbit-firmware-origin-prod`, `CACHE_MAX_SIZE=5g`(Pod마다, 자기가 맡은 조각만 저장), `CACHE_INACTIVE=7d`, `CACHE_VALID=7d` | ConfigMap `cdn-edge-config` |
 | 캐시 디스크 | `emptyDir` `sizeLimit: 6Gi`. Pod가 다시 뜨면 비어서 시작 | `cdn/base/edge-<지역>.yaml` |
 | 자원 | edge 250m~2 CPU(재시험 전 임시값), 512Mi~1Gi. exporter 10~100m, 16~64Mi | 같은 파일 |
 | 실행 | root 아님(101), 루트 파일시스템 읽기 전용, 종료 대기 300초(받던 다운로드를 마침) | 같은 파일 |
@@ -50,9 +51,9 @@ Secret 값이 바뀌어도 Pod는 다시 뜨지 않는다. 바꾼 뒤 `kubectl -
 
 ## 조각 캐시
 
-- 조각 캐시를 지원하는 이미지가 배포되면 Edge nginx가 `8080`에서 다운로드 요청을 검증하고 `SLICE_SIZE=10m` 단위로 나눈다. 조각을 담당하는 파드는 `8082`로 요청을 받아 캐시를 확인하고, 조각이 없으면 S3에 Range 요청을 보낸다.
+- Edge nginx가 `8080`에서 다운로드 요청을 검증하고 `SLICE_SIZE=10m` 단위로 나눈다. 조각을 담당하는 파드는 `8082`로 요청을 받아 캐시를 확인하고, 조각이 없으면 S3에 Range 요청을 보낸다.
 - `EDGE_PEER_HOST`는 지역별 headless Service의 전체 DNS 이름(`edge-<지역>-peers.cdn.svc.cluster.local`)이다. DNS는 같은 클러스터·같은 지역의 Ready 파드 IP만 반환한다. `8082`는 피어 Service에서만 사용하고, 공개 다운로드와 헬스체크는 기존 Ingress와 `8080`을 사용한다. 캐시 상한은 파드당 `5g`다.
-- GitOps의 피어 Service와 Deployment 설정을 먼저 반영한 뒤, [Edge 조각 캐시 기능](https://github.com/ORBIT-CLOUD-LABS/orbit-cdn-edge/issues/13)이 들어간 이미지의 [릴리스 배포 PR](deploy-pr-merge.md)로 버전과 digest를 갱신한다.
+- 같은 Edge의 파드는 `SLICE_SIZE`가 모두 같아야 한다. 담당 파드를 고르는 방식과 파드가 바뀔 때의 동작은 orbit-cdn-edge README의 "조각 캐시"에 있다.
 
 ### 조각 캐시 배포 확인
 
@@ -66,6 +67,12 @@ Secret 값이 바뀌어도 Pod는 다시 뜨지 않는다. 바꾼 뒤 `kubectl -
 - 서버는 배포 중(ACTIVE)인 캠페인이 하나도 없는 파일의 경로를 준다. 캠페인을 멈추면 5초 안에 막히고, 재개하면 풀린다.
 - 서버를 부르지 못하면 마지막으로 받은 목록을 그대로 쓴다. 동기화 결과는 Edge 표준 오류의 `"event":"blocklist_sync"` 줄로 본다.
 - CDN 클러스터에서 `ota.orbit-labs.space`(서비스 입구 443)로 가는 길은 fw가 연다(orbit-infrastructure `docs/fw.md`).
+
+## 캐시 퍼지
+
+- 서버에서 펌웨어 파일을 지우면 그 경로가 퍼지 목록에 오른다. Edge가 `GET /api/v1/internal/cdn/purges`를 `X-Cdn-Token`으로 불러 그 경로의 캐시를 더 쓰지 않는다.
+- 사람이 부르는 퍼지 API는 없다. 지운 버전을 같은 이름으로 다시 등록해도 Edge가 예전 파일을 주지 않게 하려고 둔다.
+- 동작과 로그는 orbit-cdn-edge README, API 형식은 orbit `docs/api-spec.md` §4.7에 있다.
 
 ## 관측
 
