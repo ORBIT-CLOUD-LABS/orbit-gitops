@@ -2,7 +2,7 @@
 
 대상 선언과 고정 버전은 [external-secrets.md](external-secrets.md), 자식 Application
 정책은 [sync-policy.md](sync-policy.md)를 따른다. 아래 절차는 작성한 운영 지침이며
-실제 수행 결과는 [적용 기록](external-secrets.md#적용-기록-2026-11-10)에 구분한다.
+실제 수행 결과는 [적용 기록](external-secrets.md#재설계-전-기록-2026-11-10)에 구분한다.
 배포·가짜 값 동기화 시험은 확인했지만 업그레이드·CA 교체·전체 복원·삭제 절차는
 아직 실행하지 않았다.
 
@@ -18,7 +18,7 @@
 4. 검토된 PR을 `main`에 머지하면 각 클러스터 root가 `clusters/<클러스터>/apps`의 자식 Application을 생성한다.
    push만으로는 root가 작업 브랜치를 읽지 않는다.
 5. ESO rollout → Store `Ready=True` → ExternalSecret `Ready=True`/`SecretSynced` →
-   생성 Secret의 namespace·이름·필수 키를 [확인 명령](external-secrets.md#로컬-검증과-운영-확인)으로 확인한다.
+   생성 Secret의 namespace·이름·필수 키를 [확인 명령](external-secrets.md#secret-확인)으로 확인한다.
    Secret의 `data` 전체나 디코딩한 값을 출력하지 않는다.
 6. 첫 동기화에서 CRD 또는 webhook 준비 전 오류로 재시도를 소진할 수 있다.
    원인을 해결하고 해당 Application만 다시 Sync한다. 정상화되기 전까지 완료로 기록하지 않는다.

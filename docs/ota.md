@@ -34,11 +34,11 @@ GitHub `orbit` 팀 로그인과 `/`에서 `/swagger-ui/index.html`로 넘기는 
 | 항목 | 값 | 근거 |
 | --- | --- | --- |
 | namespace | `ota` | 클러스터 이름 ota-main·ota-sub와 맞춤. namespace는 orbit-infrastructure가 만든다 |
-| replica | Main 2~4, Sub 1~4 (HPA, CPU 50%) | 기다리지 않고 15초에 2대까지 늘리고, 5분 동안 낮으면 줄인다. Sub는 평소 요청이 없다 |
+| replica | Main 3~4, Sub 1~4 (HPA, CPU 50%) | 기다리지 않고 15초에 2대까지 늘리고, 5분 동안 낮으면 줄인다. Sub는 평소 요청이 없다 |
 | PDB | Main만 `minAvailable: 1` | Sub는 1대라 PDB가 노드 drain을 막는다 |
 | CPU | request 500m, limit 1500m | request는 Phase1 측정값(HPA 기준). limit은 12/7 부하 시험의 throttling으로 올림. 이유는 deployment.yaml 주석 |
 | 메모리 | 768Mi (request = limit) | Phase1 측정값 |
-| DB 연결 | Pod당 10 | 두 클러스터 최대 8대 × 10 = 80, rolling update 중 최대 100. db.t3.small 연결 상한(137) 안 |
+| DB 연결 | Pod당 10 | 두 클러스터 최대 8대 × 10 = 80, rolling update 중 최대 100. RDS `db.t4g.small`(메모리 2GB)의 연결 상한 약 137 안 |
 | 체크인 주기 | 10초 (`CHECK_IN_INTERVAL_SECONDS`) | 서버 기본값은 30초다. 서버가 체크인 응답 `nextCheckInSeconds`로 내려 주므로 차량은 재시작 없이 다음 체크인부터 바뀐다. 차량의 `CHECKIN_INTERVAL`은 서버가 값을 주지 않거나 체크인이 실패할 때만 쓴다 |
 | probe | startup 최대 2분, liveness, readiness(DB 제외) | 서버 기본값은 readiness에 DB를 넣는다. 커넥션 풀이 바닥나면 DB 헬스가 DOWN이 되어 바쁠 뿐인 Pod가 빠지므로 `MANAGEMENT_ENDPOINT_HEALTH_GROUP_READINESS_INCLUDE=readinessState`로 뺀다. RDS는 모든 Pod가 같이 쓰므로 RDS 장애 때 Pod를 빼도 받을 곳이 없다 |
 | 종료 | preStop 5초, graceful 30초, grace period 40초 | |
